@@ -13,5 +13,9 @@ if [ ! -x "$G" ]; then
 fi
 [ -d build ] || cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j"$(nproc)"
-[ -d game/.godot ] || "$G" --headless --path game --import
+if [ ! -d game/.godot ]; then # (Godot 4.5 falls over at the end of its first look where it finds an extension only then: it is told before)
+  mkdir game/.godot
+  echo "res://fpvnow_link.gdextension" > game/.godot/extension_list.cfg
+  "$G" --headless --path game --import || { rm -rf game/.godot; exit 1; }
+fi
 exec "$G" --path game -- "$@"
