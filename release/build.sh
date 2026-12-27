@@ -34,5 +34,7 @@ mkdir -p "$G/.godot"; echo "res://fpvnow_link.gdextension" > "$G/.godot/extensio
 rm -f "$OUT"/fpvnow-sim "$OUT"/*.so
 "$GODOT" --headless --path "$G" --export-release Linux "$OUT/fpvnow-sim" > "$C/export.log" 2>&1 || { tail "$C/export.log"; exit 1; }
 [ -x "$OUT/fpvnow-sim" ] && [ -f "$OUT/libfpvnow_link.so" ] || { tail "$C/export.log"; exit 1; }
-cp "$TOP/LICENSE" "$OUT/LICENSE.txt"; git -C "$TOP" describe --always > "$OUT/VERSION"
+cp "$TOP/LICENSE" "$OUT/LICENSE.txt"
+"$GODOT" --headless --no-header --script "$TOP/release/licences.gd" > "$OUT/GODOT.txt" && grep -q FreeType "$OUT/GODOT.txt" || { echo "no licences from Godot" >&2; exit 1; }
+git -C "$TOP" describe --always > "$OUT/VERSION"
 ls -l "$OUT" | awk 'NR > 1 {print $5, $9}'

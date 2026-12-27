@@ -53,7 +53,7 @@ func set_lens(fov: float, warp: float, wide: bool, lines: int) -> void:
 	eye.keep_aspect = Camera3D.KEEP_HEIGHT
 	eye.fov = rad_to_deg(2 * atan(room.y))
 	# the propellers: where the lens has the picture's lower corners
-	var to := Vector2(0.92, 0.75 * shape)
+	var to := Vector2(0.90, shape - 0.24)
 	var a := angle_at(to.length(), edge, straight)
 	to = to.normalized() * sin(a)
 	for u: Array in [["shape", shape], ["edge", edge], ["straight", straight], ["room", room], ["prop", Vector3(to.x, to.y, cos(a)) * 1.95]]:
