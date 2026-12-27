@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# A 5 inch quad on 6S in acro: four motors, a rate controller with airmode as a flight controller's, thrust and drag. 1000 steps a
+# second. Godot's axes: x right, y up, -z ahead. No picture and no scene in here, so that it can be tested alone.
+class_name Flight
+extends RefCounted
+
+const DT := 0.001
+const MASS := 0.68
+const G := 9.81
+const THRUST := 15.0           # N, each motor at full speed, standing
+const ARM := 0.08              # m, a motor from the middle, along each axis
+const SPIN := 0.014            # Nm of yaw for each N
+const INERTIA := Vector3(0.0035, 0.0052, 0.0030) # pitch, yaw, roll
+const MOTOR_S := 0.018         # a motor follows its command so slowly
+const IDLE := 0.055
+const GAIN := 28.0             # 1/s: how hard a wrong turn rate is corrected
+const PITCH_SPEED := 65.0      # m/s of air along the propellers' axis at which they pull no more
+const DRAG := Vector3(0.010, 0.030, 0.010) # N/(m/s)^2
+const ROTOR_DRAG := 0.05       # N/(m/s), across the propellers
+const RADIUS := 0.14
+
+# Betaflight's "Actual" rates: at the stick's middle and at its end (degrees a second), and expo. Roll and pitch; yaw
+var rates := Vector3(70, 670, 0.0)
+var yaw_rates := Vector3(70, 500, 0.0)
+
+var pos := Vector3.ZERO
+var vel := Vector3.ZERO
+var att := Basis.IDENTITY
+var omega := Vector3.ZERO      # body, rad/s
+var motors := PackedFloat64Array([0, 0, 0, 0]) # 0 .. 1 of full speed: front right, front left, rear right, rear left
+var throttle := 0.0            # 0 .. 1
+var armed := false
+var crashed := false
+var on_ground := false
+var _wait_low := true          # (the throttle has to be down once before they start)
+
+static func rate_of(stick: float, r: Vector3) -> float: # rad/s
+	var x := absf(stick)
+	var e := x * (pow(x, 5) * r.z + x * (1.0 - r.z))
+	return deg_to_rad(signf(stick) * (x * r.x + maxf(0.0, r.y - r.x) * e))
+
+func place(at: Vector3, ahead: Vector3) -> void:
+	pos = at
+	vel = Vector3.ZERO
+	omega = Vector3.ZERO
+	att = Basis.looking_at(ahead, Vector3.UP)
+	motors.fill(0.0)
+	armed = false
+	crashed = false
+	on_ground = true
+	_wait_low = true
+
+# One millisecond. The sticks from -1 to 1 as a radio has them: right, ahead, up, right
+func step(roll: float, pitch: float, thr: float, yaw: float, arm: bool) -> void:
+	throttle = clampf((thr + 1.0) / 2.0, 0.0, 1.0)
+	if not arm:
+		_wait_low = true
+	elif throttle < 0.05:
+		_wait_low = false
+	armed = arm and not _wait_low and not crashed
+	var target := Vector3(-rate_of(pitch, rates), -rate_of(yaw, yaw_rates), -rate_of(roll, rates))
+	# the mixer: what each axis needs, then all four into what a motor can do (airmode: turning goes before thrust)
+	var a := (target - omega) * GAIN
+	var mean := maxf(0.25, (motors[0] + motors[1] + motors[2] + motors[3]) / 4.0)
+	var per := 8.0 * THRUST * mean
+	var p := a.x * INERTIA.x / (per * ARM)
+	var r := a.z * INERTIA.z / (per * ARM)
+	var y := clampf(a.y * INERTIA.y / (per * SPIN), -0.25, 0.25)
+	# (nose up: the front ones; to the left: the right ones; yaw to the left: front right and rear left)
+	var m0 := p + r + y
+	var m1 := p - r - y
+	var m2 := -p + r - y
+	var m3 := -p - r + y
+	var low := minf(minf(m0, m1), minf(m2, m3))
+	var high := maxf(maxf(m0, m1), maxf(m2, m3))
+	var scale := minf(1.0, (1.0 - IDLE) / maxf(high - low, 1e-6))
+	var base := clampf(IDLE + throttle * (1.0 - IDLE), IDLE - low * scale, 1.0 - high * scale)
+	var k := DT / MOTOR_S
+	if armed:
+		motors[0] += (base + m0 * scale - motors[0]) * k
+		motors[1] += (base + m1 * scale - motors[1]) * k
+		motors[2] += (base + m2 * scale - motors[2]) * k
+		motors[3] += (base + m3 * scale - motors[3]) * k
+	else:
+		for i in 4:
+			motors[i] -= motors[i] * k * 0.15
+	var body := att.inverse() * vel # (a rotation's inverse: its transpose)
+	var air := THRUST * clampf(1.0 - body.y / PITCH_SPEED, 0.0, 1.3)
+	var t0 := motors[0] * motors[0] * air
+	var t1 := motors[1] * motors[1] * air
+	var t2 := motors[2] * motors[2] * air
+	var t3 := motors[3] * motors[3] * air
+	var torque := Vector3((t0 + t1 - t2 - t3) * ARM, (t0 - t1 - t2 + t3) * SPIN, (t0 - t1 + t2 - t3) * ARM)
+	omega += torque / INERTIA * DT
+	omega -= omega * 0.4 * DT
+	var force := Vector3(-body.x * (DRAG.x * absf(body.x) + ROTOR_DRAG), t0 + t1 + t2 + t3 - DRAG.y * body.y * absf(body.y), -body.z * (DRAG.z * absf(body.z) + ROTOR_DRAG))
+	vel += (att * force / MASS + Vector3(0, -G, 0)) * DT
+	pos += vel * DT
+	var turn := omega.length()
+	if turn > 1e-6:
+		att = (att * Basis(omega / turn, turn * DT)).orthonormalized()
+
+# dt: since the last look. The ground is at `height` under it, facing `up`: it stands, slides, bounces or breaks
+func ground(height: float, up: Vector3, dt: float) -> void:
+	var deep := height + 0.05 - pos.y
+	on_ground = deep > -0.02
+	if deep <= 0.0:
+		return
+	pos.y += deep
+	var down := -vel.dot(up)
+	if down > 9.0:
+		crashed = true
+	var over := att.y.dot(up)
+	if over < 0.3 and vel.length() < 3.0: # (on its back or its side: it does not get up again)
+		crashed = true
+	if down > 0.0:
+		vel += up * down * (1.3 if down > 0.5 else 1.0)
+	vel = up * vel.dot(up) + (vel - up * vel.dot(up)).move_toward(Vector3.ZERO, dt * 8.0) # (it stands on a slope)
+	if over > 0.0: # (its feet turn it level)
+		var level := att.inverse() * att.y.cross(up)
+		omega += (level * 60.0 - omega * 0.5) * 5.0 * dt
+	else:
+		omega -= omega * 2.0 * dt
+
+# Something in the way, met at `point`, facing `normal`
+func hit(point: Vector3, normal: Vector3) -> void:
+	var into := -vel.dot(normal)
+	if into <= 0.0:
+		return
+	if into > 6.0:
+		crashed = true
+	var slide := vel + normal * into
+	var push := normal * into * 1.35 - slide * 0.25
+	vel += push
+	var lever := (point - pos).limit_length(RADIUS)
+	omega += ((att.inverse() * lever.cross(push * MASS)) / INERTIA * 0.35).limit_length(25.0)

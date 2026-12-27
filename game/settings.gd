@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# What is kept from one start to the next.
+class_name Settings
+extends RefCounted
+
+const FILE := "user://settings.cfg"
+var v := {
+	"track": "K7F2", "wide": false, "ntsc": false, "fov": 125.0, "warp": 0.8, "tilt": 25.0,
+	"centre": 70.0, "most": 670.0, "expo": 0.0, "yaw_centre": 70.0, "yaw_most": 500.0, "yaw_expo": 0.0,
+	"reset_channel": 6, "range": 1.0,
+}
+var best := {} # each track's best lap, s
+
+func load_file() -> void:
+	var c := ConfigFile.new()
+	if c.load(FILE) != OK:
+		return
+	for k: String in v:
+		var x: Variant = c.get_value("sim", k, v[k])
+		if typeof(x) == typeof(v[k]):
+			v[k] = x
+	if c.has_section("best"):
+		for k in c.get_section_keys("best"):
+			best[k] = float(c.get_value("best", k))
+
+func save_file() -> void:
+	var c := ConfigFile.new()
+	for k: String in v:
+		c.set_value("sim", k, v[k])
+	for k: String in best:
+		c.set_value("best", k, best[k])
+	c.save(FILE)

@@ -1,0 +1,6 @@
+build/
+game/bin/
+game/.godot/
+export/
+.godot-bin/
+build.log

@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# godot --headless --path game --script tests/run.gd
+extends SceneTree
+
+var failed := 0
+
+func check(ok: bool, what: String) -> void:
+	if not ok:
+		failed += 1
+		print("FAIL ", what)
+
+func _initialize() -> void:
+	_flight()
+	_race()
+	_tracks()
+	_pilot()
+	await _world()
+	print("ok" if failed == 0 else "%d failed" % failed)
+	quit(1 if failed else 0)
+
+func _flight() -> void:
+	var f := Flight.new()
+	f.place(Vector3(0, 100, 0), Vector3.FORWARD)
+	f.step(0, 0, 0.5, 0, true)
+	check(not f.armed, "armed with the throttle up: it waits")
+	f.step(0, 0, -1, 0, true)
+	check(f.armed, "armed")
+	# where it hovers, and that it stays level
+	var low := -1.0
+	var high := 1.0
+	for i in 20:
+		var mid := (low + high) / 2
+		var g := Flight.new()
+		g.place(Vector3.ZERO, Vector3.FORWARD)
+		g.step(0, 0, -1, 0, true)
+		for k in 300:
+			g.step(0, 0, mid, 0, true)
+		var was := g.vel.y
+		g.step(0, 0, mid, 0, true)
+		if g.vel.y > was: high = mid
+		else: low = mid
+	var hover := (low + 1) / 2
+	check(hover > 0.2 and hover < 0.4, "hover at %.2f" % hover)
+	# full roll to the right: 670 degrees a second soon, little over it, and right is right
+	var most := 0.0
+	var at := 0
+	for i in 400:
+		f.step(1, 0, low, 0, true)
+		most = maxf(most, -f.omega.z)
+		if at == 0 and -f.omega.z > 0.63 * deg_to_rad(670): at = i
+	print("roll: 63 %% after %d ms, at most %.0f of 670 deg/s, then %.0f; hover at %.2f" % [at, rad_to_deg(most), rad_to_deg(-f.omega.z), hover])
+	check(at < 80 and most < deg_to_rad(740) and absf(-f.omega.z - deg_to_rad(670)) < 0.4, "roll")
+	for way in [[Vector4(0.2, 0, 0, 0), Vector3.RIGHT], [Vector4(0, 0.2, 0, 0), Vector3.FORWARD]]: # (leaning so it goes there)
+		var g := Flight.new()
+		g.place(Vector3.ZERO, Vector3.FORWARD)
+		g.step(0, 0, -1, 0, true)
+		for k in 700:
+			g.step(way[0].x, way[0].y, 0.2, 0, true)
+		check(g.vel.normalized().dot(way[1]) > 0.25, "it leans the right way %s" % g.vel)
+	var y := Flight.new()
+	y.place(Vector3.ZERO, Vector3.FORWARD)
+	y.step(0, 0, -1, 0, true)
+	for k in 300:
+		y.step(0, 0, 0, 0.5, true)
+	check((-y.att.z).x > 0.1, "yaw right turns right")
+	# straight up at full throttle; level at full throttle
+	var v := Flight.new()
+	v.place(Vector3.ZERO, Vector3.FORWARD)
+	v.step(0, 0, -1, 0, true)
+	var hundred := 0.0
+	v.att = Basis(Vector3.RIGHT, deg_to_rad(-79))
+	for k in 6000:
+		v.step(0, 0, 1, 0, true)
+		if hundred == 0.0 and v.vel.length() > 27.8: hundred = k / 1000.0
+	print("100 km/h after %.2f s, top speed %.0f km/h" % [hundred, v.vel.length() * 3.6])
+	check(v.vel.length() > 35 and v.vel.length() < 55 and hundred < 1.0, "top speed")
+	# it stands on the ground, falls hard, and is over
+	var s := Flight.new()
+	s.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
+	for k in 3000:
+		s.step(0, 0, -1, 0, true)
+		s.ground(0, Vector3.UP, Flight.DT)
+	check(s.on_ground and not s.crashed and s.vel.length() < 0.05 and s.att.y.y > 0.99, "it stands %s %s" % [s.pos, s.vel])
+	s.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
+	for k in 10000:
+		s.step(0, 0, -1, 0, false)
+		if k % 4 == 0:
+			s.ground(-0.3 * s.pos.x, Vector3(0.3, 1, 0).normalized(), 0.004)
+	check(s.pos.length() < 0.3 and not s.crashed, "... on a slope too %s" % s.pos)
+	s.place(Vector3(0, 8, 0), Vector3.FORWARD)
+	for k in 3000:
+		s.step(0, 0, -1, 0, false)
+		s.ground(0, Vector3.UP, Flight.DT)
+	check(s.crashed and not s.armed, "a fall of 8 m breaks it")
+
+func _race() -> void:
+	var t := Track.new("K7F2")
+	var r := Race.new(t)
+	var through := func(i: int, back := false, aside := 0.0) -> bool:
+		var g := t.gates[i]
+		var d := g.dir * (-1 if back else 1)
+		var s := g.dir.cross(Vector3.UP) * aside
+		return r.step(g.pos - d + s, g.pos + d + s, 0.5)
+	check(not through.call(1), "not the first one's turn")
+	check(not through.call(0, true) and not through.call(0, false, 1.6), "backwards, or beside it")
+	check(through.call(0) and r.lap == 1 and is_equal_approx(r.time, 0.25), "it begins")
+	for i in range(1, t.gates.size()):
+		check(through.call(i), "gate %d" % i)
+	check(through.call(0) and r.lap == 2 and is_equal_approx(r.last, t.gates.size() * 0.5) and r.best == r.last, "a lap %f" % r.last)
+	check(Race.clock(83.456) == "1:23.46" and Race.clock(5) == "0:05.00", "clock")
+
+func _tracks() -> void:
+	var t0 := Time.get_ticks_msec()
+	var most := 0
+	var kinds := [0, 0, 0]
+	var shapes := {}
+	for i in 150:
+		var t := Track.new("T%d" % i)
+		most = maxi(most, t.tries)
+		check(t.tries < 500 and t._fits(), "track T%d" % i)
+		for g in t.gates:
+			kinds[g.kind] += 1
+			check(absf(g.pos.x) < 120 and g.pos.y - g.base > 1.0, "gate in the field")
+		for p in t.line:
+			check(p.y > t.height(p.x, p.z) + 1.3, "the line is over the ground")
+		check(t.trees.size() > 60, "trees")
+		shapes[t.gates[1].pos.snapped(Vector3.ONE)] = true
+	check(shapes.size() == 150, "all different")
+	print("150 tracks in %.1f s, at most %d tries; gates low, high, towers: %s" % [(Time.get_ticks_msec() - t0) / 1000.0, most, kinds])
+	var a := Track.new("k7-f2")
+	var b := Track.new("K7F2")
+	check(a.line == b.line and a.trees == b.trees, "the same seed, the same track")
+	# (as it was when this was written: a track that friends share may not change)
+	var sum := 0
+	for p in b.line:
+		sum += int(p.x * 100) * 31 + int(p.y * 100) * 17 + int(p.z * 100)
+	print("K7F2: %d gates, sum %d" % [b.gates.size(), sum])
+	check(sum == KNOWN, "K7F2 is another one now")
+	check(Track.clean("a b-1_é") == "AB1" and Track.random_code().length() == 4, "codes")
+
+const KNOWN := 742083
+
+# What is in the way is where it is seen: the openings are free, their frames are not; and hitting one hurts
+func _world() -> void:
+	for n in 60:
+		var code := "T%d" % n if n else "K7F2"
+		var t := Track.new(code)
+		var w := World.new(t)
+		root.add_child(w)
+		await physics_frame
+		await physics_frame
+		var space := w.get_world_3d().direct_space_state
+		var ball := SphereShape3D.new()
+		ball.radius = Flight.RADIUS
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = ball
+		var hits := func(at: Vector3, way: Vector3) -> bool:
+			q.transform = Transform3D(Basis.IDENTITY, at - way)
+			q.motion = way * 2
+			return space.cast_motion(q)[1] < 1.0
+		for g in t.gates:
+			var right := g.dir.cross(Vector3.UP)
+			for p in [Vector2(0, 0), Vector2(0.45, 0.42), Vector2(-0.45, -0.42)]:
+				check(not hits.call(g.pos + right * p.x * (Track.OPEN.x - 0.1) + Vector3(0, p.y * (Track.OPEN.y - 0.1), 0), g.dir), "%s: a gate's opening is free" % code)
+			for p in [Vector3(0, (Track.OPEN.y + Track.FRAME) / 2, 0), Vector3(0, -(Track.OPEN.y + Track.FRAME) / 2, 0), right * (Track.OPEN.x + Track.FRAME) / 2, -right * (Track.OPEN.x + Track.FRAME) / 2]:
+				check(hits.call(g.pos + p, g.dir), "%s: its frame is there" % code)
+		var free := true
+		for i in t.line.size():
+			var a := t.line[i]
+			q.transform = Transform3D(Basis.IDENTITY, a)
+			q.motion = t.line[(i + 1) % t.line.size()] - a
+			free = free and space.cast_motion(q)[1] >= 1.0
+		check(free, "%s: nothing stands in the racing line" % code)
+		w.queue_free()
+	var f := Flight.new()
+	f.place(Vector3(0, 9, 0), Vector3.FORWARD)
+	f.vel = Vector3(0, 0, -4)
+	f.hit(f.pos + Vector3(0.1, 0, -0.1), Vector3.BACK)
+	check(not f.crashed and f.vel.z > 0.5 and f.omega.length() > 1.0, "a slow touch throws it back and turns it")
+	f.vel = Vector3(0, 0, -15)
+	f.hit(f.pos + Vector3(0, 0, -0.14), Vector3.BACK)
+	check(f.crashed, "a fast one breaks it")
+
+func _pilot() -> void:
+	for code in ["K7F2", "T1", "T2", "T3", "T4", "T5"]:
+		var t := Track.new(code)
+		var f := Flight.new()
+		var r := Race.new(t)
+		var p := Pilot.new(t)
+		f.place(t.start, t.start_dir)
+		f.step(0, 0, -1, 0, true)
+		var s := Vector4.ZERO
+		var k := 0
+		while k < 90000 and r.lap < 2 and not f.crashed:
+			if k % 4 == 0:
+				s = p.sticks(f, t)
+			var was := f.pos
+			f.step(s.x, s.y, s.z, s.w, true)
+			if k % 4 == 0:
+				f.ground(t.height(f.pos.x, f.pos.z), t.up(f.pos.x, f.pos.z), 0.004)
+			r.step(was, f.pos, 0.001)
+			k += 1
+		print("pilot on %s: %d gates, lap %s" % [code, t.gates.size(), Race.clock(r.last)])
+		check(r.lap == 2 and not f.crashed, "the pilot's lap on %s: at gate %d after %d ms, %s crashed %s" % [code, r.next, k, f.pos, f.crashed])

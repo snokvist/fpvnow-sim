@@ -1,0 +1,8 @@
+[submodule "external/godot-cpp"]
+	path = external/godot-cpp
+	url = https://github.com/godotengine/godot-cpp
+	branch = master
+[submodule "external/fpvnow"]
+	path = external/fpvnow
+	url = https://github.com/snokvist/fpvNOW.git
+	branch = claude/bold-cannon-84444d
