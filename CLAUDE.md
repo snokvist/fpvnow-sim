@@ -31,7 +31,7 @@ Only tested on a machine without a graphics chip, with the fake radio. To be tri
 1. "A frame takes .. ms" under the game's picture, with both programs running. Over about 10 ms on a Steam Deck: draw the world smaller (the 1920 in `camera.gd`).
    Well under: the 3 ms of margin in `wait_field` can shrink to 1.5.
 2. The radio: arming, reset on channel 6, the menu (throttle mid, yaw left, pitch up), and whether held values run too fast (`menu.gd`, `sticks`).
-3. How it flies. Top speed is about 140 km/h, tame for a 5 inch: less `DRAG`.
+3. How it flies. Top speed is about 170 km/h. Yaw is mostly the propellers spinning up (`KICK`): by drag alone it held the quad up with the throttle down.
 4. A receiver on an FTDI chip: fpvNOW asks it for low latency (`src/crsf_serial.cpp`), never tried.
 5. A Deck that slept, and Game Mode with tearing allowed and the performance overlay off.
 

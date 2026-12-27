@@ -74,6 +74,13 @@ func _flight() -> void:
 	for k in _ms(2400):
 		y.step(0, 0, low, 1.0 if k / _ms(300) % 2 else -1.0, true)
 	check(absf(y.pos.y) < 5.0, "turning, it climbs %.1f m" % y.pos.y)
+	# with the throttle down it falls, also while it is turned: yaw is not to hold it up
+	for hz in [1.0, 3.0]:
+		y.place(Vector3(0, 100, 0), Vector3.FORWARD)
+		y.on_ground = false
+		for k in _ms(1000):
+			y.step(0, 0, -1, 0.4 * sin(TAU * hz * k / Flight.HZ), true)
+		check(y.pos.y < 96.0, "throttle down, yaw moving: it fell %.1f m in a second" % (100.0 - y.pos.y))
 	# a stick to the side does not tip it over where it stands
 	y.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
 	for k in _ms(1000):

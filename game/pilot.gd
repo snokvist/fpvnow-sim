@@ -53,7 +53,7 @@ func sticks(f: Flight, t: Track) -> Vector4:
 	want = want.limit_length(18.0) + Vector3(0, Flight.G, 0)
 	if want.y < 2.0:
 		want.y = 2.0
-	var drag := f.vel * (Flight.DRAG.x * f.vel.length() + Flight.ROTOR_DRAG) / Flight.MASS
+	var drag := f.vel * (Flight.DRAG.x * f.vel.length() + f.rotor_drag()) / Flight.MASS
 	var up := (want + drag).normalized()
 	var off := f.att.inverse() * f.att.y.cross(up) # (the turn that brings its up there, body)
 	var look := f.att.inverse() * way
