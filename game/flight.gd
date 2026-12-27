@@ -168,3 +168,5 @@ func hit(point: Vector3, normal: Vector3) -> void:
 	vel += push
 	var lever := (point - pos).limit_length(RADIUS)
 	omega += ((att.inverse() * lever.cross(push * MASS)) / INERTIA * 0.35).limit_length(25.0)
+	if crashed: # (lying on it: as on the ground)
+		omega *= 0.95

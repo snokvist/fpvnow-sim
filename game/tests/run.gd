@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_tracks()
 	_pilot()
 	await _world()
+	_settings()
 	_menu()
 	await _game()
 	print("ok" if failed == 0 else "%d failed" % failed)
@@ -250,6 +251,27 @@ func _world() -> void:
 	f.hit(f.pos + Vector3(0, 0, -0.14), Vector3.BACK)
 	check(f.crashed, "a fast one breaks it")
 
+func _settings() -> void:
+	var s := Settings.new()
+	s.file = "user://test_settings.cfg"
+	var write := func(text: String) -> Settings:
+		FileAccess.open(s.file, FileAccess.WRITE).store_string(text)
+		var r := Settings.new()
+		r.file = s.file
+		r.load_file()
+		return r
+	s.best["K7F2"] = 31.5
+	s.save_file()
+	var whole := FileAccess.get_file_as_string(s.file)
+	check(write.call(whole).best == {"K7F2": 31.5}, "a lap is kept")
+	var r: Settings = write.call(whole.replace("tilt=25.0", "tilt=on"))
+	r.save_file()
+	check(FileAccess.get_file_as_string(s.file + ".bad").contains("31.5") and FileAccess.file_exists(s.file), "a damaged file is put aside, with its laps")
+	r = write.call("[sim]\nreach=0.0\nfov=nan\nreset_channel=14\n[laps]\nA=\"x\"\nB=20.5\n")
+	check(r.v.reach == 0.2 and r.v.fov == 125.0 and r.v.reset_channel == 13 and r.best == {"B": 20.5}, "values that cannot be: %s %s" % [r.v, r.best])
+	for x in ["", ".bad"]:
+		DirAccess.remove_absolute(s.file + x)
+
 # The menu, by the sticks as they come: 50 looks a second
 func _menu() -> void:
 	var s := Settings.new()
@@ -338,6 +360,19 @@ func _game() -> void:
 	for k in 200:
 		m._fly(0.02)
 	check(f.pos.distance_to(m.track.start) > 20.0, "the demo starts again, 10 s on")
+	# ... and gets through the first gate, also where that stands high over the start
+	for code in ["YWNM", "KKJL", "Q32J", "E7HB", "ADXP", "RDQW", "W8VC", "QBMT", "D5", "D105", "D107", "S47"]:
+		m.new_track(code)
+		await physics_frame
+		await physics_frame
+		for k in 500:
+			m._fly(0.02)
+			if m.race.lap or f.crashed:
+				break
+		check(m.race.lap == 1, "the demo at the first gate of %s" % code)
+	m.new_track("K7F2")
+	await physics_frame
+	await physics_frame
 	# from here on it is yours, disarmed: it falls and flies as it is thrown
 	m._flown = true
 	var g: Track.Gate = m.track.gates[0]
@@ -347,6 +382,12 @@ func _game() -> void:
 	for k in 100:
 		m._fly(0.02)
 	check(f.pos.y > bar, "it stands on a gate: %.2f m under its top" % (bar - f.pos.y))
+	f.crashed = true
+	f.omega = Vector3(3, 6, -4)
+	for k in 100:
+		m._fly(0.02)
+	check(f.pos.y > bar - 0.3 and f.omega.length() < 0.6, "a wreck on a gate lies still: %.1f rad/s" % f.omega.length())
+	f.crashed = false
 	var through := 0
 	for v: float in [1.0, 3.0, 10.0, 25.0, 33.0, 40.0]:
 		for k in 40:

@@ -5,7 +5,7 @@ An FPV quad to race through gates, seen as real analog video and flown with your
 its camera's picture as NTSC or PAL, and fpvNOW decodes that as it would a real quad's. So behind a hill the picture breaks up as it does outside, and it tears where the signal meets its own reflections.
 
 ```
-git clone --recursive https://github.com/snokvist/fpvnow-sim && cd fpvnow-sim
+git clone https://github.com/snokvist/fpvnow-sim && cd fpvnow-sim
 ./run.sh
 ```
 

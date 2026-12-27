@@ -5,6 +5,8 @@ class_name Pilot
 extends RefCounted
 
 const FAST := 15.0 # m/s, at most
+const FIRST := 7.0 # ... to the first gate: up from the ground, faster, it comes too high for one that stands higher
+var _first := true # not there yet
 var _at := 0      # on the line
 var _speeds := PackedFloat32Array()
 
@@ -48,7 +50,8 @@ func sticks(f: Flight, t: Track) -> Vector4:
 		far += t.line[i].distance_to(t.line[(i + 1) % n])
 		i = (i + 1) % n
 	var way := (t.line[i] - f.pos).normalized()
-	var want := (way * _speeds[_at] - f.vel) * 3.0
+	_first = _first and (f.pos - t.gates[0].pos).dot(t.gates[0].dir) < 0.0
+	var want := (way * (minf(_speeds[_at], FIRST) if _first else _speeds[_at]) - f.vel) * 3.0
 	want.y += (t.line[(_at + 1) % n].y - f.pos.y) * 2.0
 	want = want.limit_length(18.0) + Vector3(0, Flight.G, 0)
 	if want.y < 2.0:

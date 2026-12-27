@@ -15,21 +15,30 @@ var best := {} # each track's best lap, s (in the file "laps": "best" was of oth
 func load_file() -> void:
 	var c := ConfigFile.new()
 	if c.load(file) != OK:
+		if FileAccess.file_exists(file): # (damaged: the laps in it are not to be written over)
+			DirAccess.rename_absolute(file, file + ".bad")
 		return
 	for k: String in v:
 		var x: Variant = c.get_value("sim", k, v[k])
 		if typeof(x) == typeof(v[k]):
 			v[k] = x
+	for page: Array in Menu.PAGES.values(): # (by hand, anything can be in there)
+		for r: Array in page:
+			if r.size() == 5:
+				var x: Variant = clampf(v[r[1]], r[2], r[3]) if is_finite(v[r[1]]) else Settings.new().v[r[1]]
+				v[r[1]] = int(x) if v[r[1]] is int else x
 	if c.has_section("laps"):
 		for k in c.get_section_keys("laps"):
-			best[k] = float(c.get_value("laps", k))
+			var x: Variant = c.get_value("laps", k)
+			if (x is float or x is int) and x > 0:
+				best[k] = float(x)
 
 func put(key: String, x: Variant) -> void:
 	v[key] = x
 	once.erase(key)
 
 func put_once(key: String, x: Variant) -> void:
-	once[key] = v[key]
+	once[key] = once.get(key, v[key])
 	v[key] = x
 
 func save_file() -> void:
@@ -38,4 +47,5 @@ func save_file() -> void:
 		c.set_value("sim", k, once.get(k, v[k]))
 	for k: String in best:
 		c.set_value("laps", k, best[k])
-	c.save(file)
+	if c.save(file + ".new") == OK: # (whole, or not at all)
+		DirAccess.rename_absolute(file + ".new", file)

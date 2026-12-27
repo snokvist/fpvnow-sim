@@ -39,12 +39,12 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	for i in a.size():
 		match a[i]:
-			"--track": s.put_once("track", Track.clean(a[i + 1]))
+			"--track" when i + 1 < a.size(): s.put_once("track", Track.clean(a[i + 1]))
 			"--wide": s.put_once("wide", true)
 			"--ntsc": s.put_once("ntsc", true)
 			"--pal": s.put_once("ntsc", false)
 			"--demo": demo = true
-			"--shots":
+			"--shots" when i + 2 < a.size():
 				_shot_file = a[i + 1]
 				for x in a[i + 2].split(","):
 					_shots.append(float(x))
