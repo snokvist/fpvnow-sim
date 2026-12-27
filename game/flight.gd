@@ -14,8 +14,13 @@ const KICK := 0.02             # Nms: a propeller's and its bell's own spin at f
 const INERTIA := Vector3(0.0035, 0.0052, 0.0030) # pitch, yaw, roll
 const MOTOR_S := 0.018         # a motor follows its command so slowly
 const IDLE := 0.055
-const GAIN := 28.0             # 1/s: how hard a wrong turn rate is corrected
-const PITCH_SPEED := 65.0      # m/s of air along the propellers' axis at which they pull no more
+const GAIN := Vector3(60, 28, 60) # 1/s: how hard a wrong turn rate is corrected
+const DAMP := Vector3(0.5, 0, 0.5) # ... and how much of what it is changing by already is taken off: without it, it swings past
+const AIR_DAMP := 0.4          # 1/s: the air slows a turn
+const PITCH_SPEED := 65.0      # m/s of air along the propellers' axis at which they pull no more at full speed; at half of it, half
+const DRIVEN := 0.3            # ... but so much of the pull stays: that air also drives them, and it can still be turned
+const WAKE := 22.0             # m/s, the air they blow down at full speed. Sinking into it as fast as that, they shake
+const SHAKE := 2.5             # how much of the thrust that takes and gives
 const DRAG := Vector3(0.006, 0.014, 0.006) # N/(m/s)^2: flat, it falls at 21 m/s at most
 const ROTOR_DRAG := 0.08       # N/(m/s), across the propellers at full speed; less as they are slower
 const RADIUS := 0.14
@@ -24,6 +29,8 @@ const BOUNCE := 0.15           # of the speed into the ground, back up; a wreck 
 # Betaflight's "Actual" rates: at the stick's middle and at its end (degrees a second), and expo. Roll and pitch; yaw
 var rates := Vector3(70, 670, 0.0)
 var yaw_rates := Vector3(70, 500, 0.0)
+
+var wash := 0.5                # how much of that shaking there is: 0 none, 1 all
 
 var tick := 1.0 / HZ           # s, a step: with NTSC a thousandth more, as its field is
 
@@ -37,8 +44,26 @@ var armed := false
 var crashed := false
 var on_ground := false
 var knock := 0.0               # m/s, the hardest since the sound was made of it
+var _turning := Vector3.ZERO   # rad/s^2, in the last step
+var _shake := PackedFloat64Array([0, 0, 0, 0]) # each motor's now
+var _chance := RandomNumberGenerator.new() # (each flight the same again)
 var _wait_low := true          # (the throttle has to be down once before they start)
 var _flying := false           # ... and up once before it turns: it would tip over where it stands
+
+func _init() -> void:
+	_chance.seed = 1
+
+# A propeller's pull at this speed, of its most. through: the air along its axis, of PITCH_SPEED. The slower it turns, the sooner that air
+# takes its pull (DRIVEN stays). Falling: only a little more pull
+static func pull(speed: float, through: float) -> float:
+	if through <= 0.0:
+		return speed * speed * minf(1.0 - through, 1.3)
+	return speed * maxf(speed - through, speed * DRIVEN * maxf(1.0 - through, 0.0))
+
+static func speed_for(p: float, through: float) -> float: # (the other way round)
+	if through <= 0.0:
+		return sqrt(p / minf(1.0 - through, 1.3))
+	return minf((through + sqrt(through * through + 4.0 * p)) / 2.0, sqrt(p / (DRIVEN * maxf(1.0 - through, 0.01))))
 
 static func rate_of(stick: float, r: Vector3) -> float: # rad/s
 	var x := absf(stick)
@@ -54,6 +79,8 @@ func place(at: Vector3, ahead: Vector3) -> void:
 	omega = Vector3.ZERO
 	att = Basis.looking_at(ahead, Vector3.UP)
 	motors.fill(0.0)
+	_turning = Vector3.ZERO
+	_shake.fill(0.0)
 	armed = false
 	crashed = false
 	on_ground = true
@@ -67,6 +94,10 @@ func like(f: Flight) -> void:
 	omega = f.omega
 	for i in 4:
 		motors[i] = f.motors[i]
+		_shake[i] = f._shake[i]
+	_chance.state = f._chance.state
+	_turning = f._turning
+	wash = f.wash
 	crashed = f.crashed
 	on_ground = f.on_ground
 	tick = f.tick
@@ -86,9 +117,11 @@ func step(roll: float, pitch: float, thr: float, yaw: float, arm: bool) -> void:
 	_flying = armed and (_flying or throttle > 0.2 or not on_ground)
 	var target := Vector3(-rate_of(pitch, rates), -rate_of(yaw, yaw_rates), -rate_of(roll, rates)) if _flying else Vector3.ZERO
 	# the mixer: what each axis needs, then all four into what a motor can do (airmode: turning goes before thrust)
-	var a := (target - omega) * GAIN
-	var mean := maxf(0.25, (motors[0] + motors[1] + motors[2] + motors[3]) / 4.0)
-	var per := 8.0 * THRUST * mean
+	var a := (target - omega) * GAIN - _turning * DAMP + omega * AIR_DAMP
+	var body := att.inverse() * vel # (a rotation's inverse: its transpose)
+	var through := body.y / PITCH_SPEED
+	var mean := (motors[0] + motors[1] + motors[2] + motors[3]) / 4.0
+	var per := 8.0 * THRUST * maxf(0.25, mean - maxf(through, 0.0) / 2.0) # (what a motor's speed changes, less in fast air)
 	var p := a.x * INERTIA.x / (per * ARM)
 	var r := a.z * INERTIA.z / (per * ARM)
 	var most := minf(0.15, 0.10 + 0.4 * throttle) # (more, and it climbs with every turn, or hangs in the air with the throttle down)
@@ -112,16 +145,21 @@ func step(roll: float, pitch: float, thr: float, yaw: float, arm: bool) -> void:
 	else:
 		for i in 4:
 			motors[i] -= motors[i] * k * 0.15
-	var body := att.inverse() * vel # (a rotation's inverse: its transpose)
-	var air := THRUST * clampf(1.0 - body.y / PITCH_SPEED, 0.0, 1.3)
-	var t0 := motors[0] * motors[0] * air
-	var t1 := motors[1] * motors[1] * air
-	var t2 := motors[2] * motors[2] * air
-	var t3 := motors[3] * motors[3] * air
+	# their own wake: sinking about as fast as it, in it, and not flying out of it to the side
+	var blown := WAKE * maxf(mean, 0.01)
+	var rough := wash * SHAKE * maxf(0.0, 1.0 - absf(-body.y / blown - 1.0) / 0.8) / (1.0 + (body.x * body.x + body.z * body.z) / (blown * blown))
+	for i in 4:
+		_shake[i] += (_chance.randf_range(-rough, rough) - _shake[i]) * tick * 95.0 # (some 15 times a second)
+	var t0 := THRUST * pull(motors[0], through) * (1.0 + _shake[0])
+	var t1 := THRUST * pull(motors[1], through) * (1.0 + _shake[1])
+	var t2 := THRUST * pull(motors[2], through) * (1.0 + _shake[2])
+	var t3 := THRUST * pull(motors[3], through) * (1.0 + _shake[3])
 	var torque := Vector3((t0 + t1 - t2 - t3) * ARM, (t0 - t1 - t2 + t3) * SPIN, (t0 - t1 + t2 - t3) * ARM)
+	var before := omega
 	omega += torque / INERTIA * tick
 	omega.y += (motors[0] - motors[1] - motors[2] + motors[3] - spun) * KICK / INERTIA.y
-	omega -= omega * 0.4 * tick
+	omega -= omega * AIR_DAMP * tick
+	_turning = (omega - before) / tick
 	var across := rotor_drag()
 	var force := Vector3(-body.x * (DRAG.x * absf(body.x) + across), t0 + t1 + t2 + t3 - DRAG.y * body.y * absf(body.y), -body.z * (DRAG.z * absf(body.z) + across))
 	vel += (att * force / MASS + Vector3(0, -G, 0)) * tick
@@ -151,7 +189,7 @@ func ground(height: float, up: Vector3, dt: float) -> void:
 		omega = Vector3.ZERO.lerp(omega, exp(-dt * 15.0))
 	elif over > 0.0: # (its feet turn it level)
 		var level := att.inverse() * att.y.cross(up)
-		omega += (level * 60.0 - omega * 0.5) * 5.0 * dt
+		omega += (level * 120.0 - omega * 0.5) * 5.0 * dt
 	else:
 		omega -= omega * 2.0 * dt
 
