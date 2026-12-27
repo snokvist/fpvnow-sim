@@ -20,6 +20,9 @@ quad's and hands back the sticks of an ExpressLRS receiver on UART. README.md: h
   One stick value for all steps of a frame made the same flick turn 53 to 66 degrees: do not go back to that.
 - `track.gd` must give the same track for the same code for ever: no engine randomness in it. The test has a checksum (`KNOWN`).
 - Rates, thrust, drag: the constants on top of `flight.gd`.
+- The signal: `main.gd` `_radio` says each frame what comes straight and what is thrown back; `native/fading.h` adds them each 0.4 ms, on a thread
+  of its own, as a fade lasts a few ms: bands in the picture. Set once a frame, it only flickered as a whole.
+- Sound (`sounds.gd`): loops made at the start, played faster and slower by the engine. Nothing is made in a frame: that would be delay.
 - Style: as fpvNOW. Short, comments in plain English that say why, SPDX header, no abstraction with one user.
 
 ## Where it stands
@@ -36,4 +39,4 @@ Only tested on a machine without a graphics chip, with the fake radio. To be tri
 5. A Deck that slept, and Game Mode with tearing allowed and the performance overlay off.
 
 Known, and left: a new track stops the picture for some 0.16 s; with all cores busy the delay goes from 38 to 48 ms on average, up to 90 (no real-time priority for
-ordinary users). Not begun: sound, a ghost of the best lap, a battery, digital video.
+ordinary users). Not begun: digital video. Not wanted: a battery, a ghost of the best lap.

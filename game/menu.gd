@@ -13,12 +13,13 @@ enum Way { NONE, UP, DOWN, RIGHT, LEFT, BACK }
 
 # Each row: its words; then a page to go into, a thing to do, or a setting: its key, and from, to and step, or what off and on are called
 const PAGES := {
-	"MENU": [["TRACK"], ["CAMERA"], ["RATES"], ["VIDEO"]],
+	"MENU": [["TRACK"], ["CAMERA"], ["RATES"], ["VIDEO"], ["SOUND"]],
 	"TRACK": [["CODE", "code"], ["ANOTHER TRACK", "another"], ["START AGAIN", "again"], ["RESET ON CHANNEL", "reset_channel", 6, 16, 1]],
 	"CAMERA": [["ANGLE", "tilt", 0, 60, 1], ["LENS", "fov", 80, 150, 1], ["WARP", "warp", 0, 1, 0.05], ["SHAPE", "wide", "4:3", "16:9"]],
 	"RATES": [["CENTER", "centre", 10, 500, 5], ["MAX RATE", "most", 100, 1500, 10], ["EXPO", "expo", 0, 1, 0.01],
 		["YAW CENTER", "yaw_centre", 10, 500, 5], ["YAW MAX RATE", "yaw_most", 100, 1500, 10], ["YAW EXPO", "yaw_expo", 0, 1, 0.01]],
-	"VIDEO": [["STANDARD", "ntsc", "PAL", "NTSC"], ["SIGNAL RANGE", "range", 0.2, 5, 0.1]],
+	"VIDEO": [["STANDARD", "ntsc", "PAL", "NTSC"], ["SIGNAL RANGE", "reach", 0.2, 5, 0.1]],
+	"SOUND": [["VOLUME", "volume", 0, 1, 0.1]],
 }
 const SIGNS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 " # (a code's; it ends at the blank)
 const LONGEST := 12

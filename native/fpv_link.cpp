@@ -6,10 +6,12 @@
 #include <godot_cpp/variant/packed_float32_array.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <optional>
 #include <thread>
 
+#include "fading.h"
 #include "link.h"
 
 using namespace godot;
@@ -23,8 +25,19 @@ public:
   // From here on fpvNOW is looked for, until this object goes
   void start(const String &name, bool ntsc) {
     using Standard = sim::Transmitter::Standard;
+    _air = {}; // (it uses the link)
     _link.emplace(name.utf8().get_data(), ntsc ? Standard::Ntsc : Standard::Pal, 5806e6);
     _field = 0, _length = ntsc ? 1001 / 60. : 20, _need = _length;
+    _air = std::jthread([this](const std::stop_token &end) {
+      Fading fading;
+      auto was = Clock::now();
+      while (!end.stop_requested()) {
+        std::this_thread::sleep_for(std::chrono::microseconds(_link->connected() ? 400 : 50000)); // (as often as the link asks: each bank)
+        const auto now = Clock::now();
+        const auto db = fading.step(_speed * std::min(0.1, Ms(now - was).count() / 1e3), _straight, _thrown);
+        _link->signal(db[0], db[1]), was = now;
+      }
+    });
   }
   void picture(const Ref<Image> &i) { // RGBA8
     if (!_link || !i.is_valid() || i->get_format() != Image::FORMAT_RGBA8)
@@ -33,10 +46,8 @@ public:
     const double took = Ms(Clock::now() - _began).count();
     _need = std::min(_length, std::max(took, _need + (took - _need) * 0.003)); // (forgotten within seconds)
   }
-  void signal_db(double a, double b) {
-    if (_link)
-      _link->signal(static_cast<float>(a), static_cast<float>(b));
-  }
+  // The signal over the noise, dB: what comes straight and what is thrown back (fading.h); the quad's speed, m/s
+  void air(double straight, double thrown, double speed) { _straight = straight, _thrown = thrown, _speed = speed; }
   void wide(bool w) {
     if (_link)
       _link->wide(w);
@@ -95,7 +106,7 @@ protected:
   static void _bind_methods() {
     ClassDB::bind_method(D_METHOD("start", "name", "ntsc"), &FpvLink::start);
     ClassDB::bind_method(D_METHOD("picture", "image"), &FpvLink::picture);
-    ClassDB::bind_method(D_METHOD("signal_db", "a", "b"), &FpvLink::signal_db);
+    ClassDB::bind_method(D_METHOD("air", "straight", "thrown", "speed"), &FpvLink::air);
     ClassDB::bind_method(D_METHOD("wide", "on"), &FpvLink::wide);
     ClassDB::bind_method(D_METHOD("wait_field"), &FpvLink::wait_field);
     ClassDB::bind_method(D_METHOD("is_there"), &FpvLink::is_there);
@@ -111,6 +122,8 @@ private:
   double _length = 20, _need = 20; // ms: a field, a frame
   Clock::time_point _began;
   double _till = 0; // s: sticks_each's
+  std::atomic<double> _straight{40}, _thrown{0}, _speed{0};
+  std::jthread _air; // (last: it ends before what it uses)
 };
 
 extern "C" GDExtensionBool GDE_EXPORT fpvnow_link_init(GDExtensionInterfaceGetProcAddress get, GDExtensionClassLibraryPtr library, GDExtensionInitialization *init) {

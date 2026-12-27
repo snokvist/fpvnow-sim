@@ -131,6 +131,20 @@ func _flight() -> void:
 		s.step(0, 0, -1, 0, false)
 		s.ground(0, Vector3.UP, 1.0 / Flight.HZ)
 	check(s.crashed, "upside down into the ground breaks it")
+	# ... and there it stays: a wreck does not jump about
+	for way: Vector3 in [Vector3(0, -12, -4), Vector3(3, -10, -20)]:
+		s.place(Vector3(0, 0.5, 0), Vector3.FORWARD)
+		s.att = Basis(Vector3.RIGHT, -0.6)
+		s.vel = way
+		s.omega = Vector3(6, 2, -9)
+		var top := 0.0
+		for k in _ms(1500):
+			s.step(0, 0, 0.5, 0, true)
+			if k % 4 == 0:
+				s.ground(0, Vector3.UP, 4.0 / Flight.HZ)
+			if s.crashed:
+				top = maxf(top, s.pos.y)
+		check(s.crashed and top < 0.1 and s.vel.length() < 0.05 and s.omega.length() < 0.1, "a wreck lies still: %.2f m up, %.1f m/s, %.1f rad/s" % [top, s.vel.length(), s.omega.length()])
 	s.place(Vector3(0, 8, 0), Vector3.FORWARD)
 	for k in _ms(3000):
 		s.step(0, 0, -1, 0, false)

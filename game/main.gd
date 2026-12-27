@@ -14,11 +14,12 @@ var race: Race
 var pilot: Pilot # flies until your radio is heard
 var cam := Camera.new()
 var menu := Menu.new(s)
+var sound := Sounds.new()
 var demo := false # ... and after
 
 var _flown := false      # your radio was heard
 var _was_reset := true
-var _db := Vector2(40, 40)
+var _db := Vector2(30, 20) # the signal: straight, and thrown back
 var _t := 0.0
 var _since := 0.0        # ... it was put at the start
 var _left := 0.0         # of the time, not yet flown: under a step
@@ -50,6 +51,7 @@ func _ready() -> void:
 	_ball.radius = Flight.RADIUS
 	_ask.shape = _ball
 	add_child(cam)
+	add_child(sound)
 	_window()
 	cam.osd.menu = menu
 	menu.changed.connect(func(key: String) -> void:
@@ -70,6 +72,7 @@ func connect_link() -> void:
 func apply() -> void:
 	cam.set_lens(s.v.fov, s.v.warp, s.v.wide, 480 if s.v.ntsc else 576)
 	link.wide(s.v.wide)
+	sound.volume(s.v.volume)
 	_fit.ratio = 16.0 / 9.0 if s.v.wide else 4.0 / 3.0
 	flight.tick = _field() / _steps_a_field()
 	flight.rates = Vector3(s.v.centre, s.v.most, s.v.expo)
@@ -125,6 +128,7 @@ func _process(delta: float) -> void:
 	cam.eye.transform = Transform3D(_seen.att * Basis(Vector3.RIGHT, tilt), _seen.pos + _seen.att * Vector3(0, 0.03, -0.06))
 	cam.spin(flight.motors[1], flight.motors[0] * 1.013, dt)
 	_radio(dt)
+	sound.fly(flight)
 	_menu(dt)
 	_write()
 	_send()
@@ -164,6 +168,7 @@ func _fly(dt: float) -> void:
 			_look_out()
 		if not flight.crashed and race.step(was, flight.pos, flight.tick):
 			world.show_next(race.next)
+			sound.gate(race.next == 1)
 			if race.next == 1 and race.lap > 1 and _flown and race.best < s.best.get(track.code, INF):
 				s.best[track.code] = race.best
 				s.save_file()
@@ -202,17 +207,20 @@ func _look_out() -> void:
 	flight.pos = at + h.normal * maxf(0.0, Flight.RADIUS - (at - h.point).dot(h.normal))
 	flight.hit(h.point, h.normal)
 
-# The signal at the two antennas: weaker with the distance, behind hills and trees, and uneven from place to place
+# The signal: weaker with the distance, behind hills and trees, and where the quad's antenna, which stands up from it, points at
+# the receiver. What is thrown back is weaker, but goes round most of that; the two together: native/fading.h
 func _radio(dt: float) -> void:
 	var p := flight.pos
-	var far := maxf(3.0, p.distance_to(track.antenna)) / float(s.v.range)
-	var db := 40.0 - 20.0 * log(far / 10.0) / log(10.0) - 22.0 * track.hidden(p)
+	var far := maxf(3.0, p.distance_to(track.antenna)) / float(s.v.reach)
+	var free := 22.0 - 20.0 * log(far / 10.0) / log(10.0)
+	var hidden := track.hidden(p)
+	var along := flight.att.y.dot((track.antenna - p).normalized())
+	var db := free - 22.0 * hidden + 10.0 * log(maxf(0.015, 1.0 - along * along)) / log(10.0)
 	var ray := PhysicsRayQueryParameters3D.create(track.antenna + Vector3(0, 0.3, 0), p)
 	if not cam.space().intersect_ray(ray).is_empty():
 		db -= 7.0
-	var to := Vector2(db + 4.0 * sin(p.x * 1.9) * sin(p.z * 2.3 + p.y), db + 4.0 * sin(p.x * 2.2 + 1.0) * sin(p.z * 1.7 - p.y * 1.3))
-	_db = _db.lerp(to, minf(1.0, dt * 14.0))
-	link.signal_db(_db.x, _db.y)
+	_db = _db.lerp(Vector2(db, free - 8.0 - 10.0 * hidden), minf(1.0, dt * 14.0))
+	link.air(_db.x, _db.y, flight.vel.length())
 
 func _write() -> void:
 	var o := cam.osd
@@ -244,7 +252,7 @@ func _write() -> void:
 	else:
 		o.note = "DEMO" if demo else "DEMO: SWITCH ON YOUR RADIO"
 	o.queue_redraw()
-	_status.text = "%s.  %s%sSignal %.0f and %.0f dB, %.0f km/h, %.1f m up\nM: menu   R: start again" % [
+	_status.text = "%s.  %s%sSignal %.0f dB, %.0f thrown back, %.0f km/h, %.1f m up\nM: menu   R: start again" % [
 		"fpvNOW is there" if link.is_there() else link.problem() if link.problem() else "Waiting for fpvNOW: pick Sim there",
 		("Your radio is heard.  " if r[16] > 0.0 else "Your radio is not heard.  ") if link.is_there() else "",
 		"A frame takes %.0f ms.  " % link.need() if link.is_there() else "", _db.x, _db.y,

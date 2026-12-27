@@ -19,6 +19,7 @@ const PITCH_SPEED := 65.0      # m/s of air along the propellers' axis at which 
 const DRAG := Vector3(0.006, 0.014, 0.006) # N/(m/s)^2: flat, it falls at 21 m/s at most
 const ROTOR_DRAG := 0.08       # N/(m/s), across the propellers at full speed; less as they are slower
 const RADIUS := 0.14
+const BOUNCE := 0.15           # of the speed into the ground, back up; a wreck stays down
 
 # Betaflight's "Actual" rates: at the stick's middle and at its end (degrees a second), and expo. Roll and pitch; yaw
 var rates := Vector3(70, 670, 0.0)
@@ -35,6 +36,7 @@ var throttle := 0.0            # 0 .. 1
 var armed := false
 var crashed := false
 var on_ground := false
+var knock := 0.0               # m/s, the hardest since the sound was made of it
 var _wait_low := true          # (the throttle has to be down once before they start)
 var _flying := false           # ... and up once before it turns: it would tip over where it stands
 
@@ -142,9 +144,12 @@ func ground(height: float, up: Vector3, dt: float) -> void:
 	if over < 0.3 and (down > 1.5 or vel.length() < 3.0): # (on its back or its side: it does not get up again)
 		crashed = true
 	if down > 0.0:
-		vel += up * down * (1.3 if down > 0.5 else 1.0)
-	vel = up * vel.dot(up) + (vel - up * vel.dot(up)).move_toward(Vector3.ZERO, dt * 8.0) # (it stands on a slope)
-	if over > 0.0: # (its feet turn it level)
+		vel += up * down * (1.0 + BOUNCE if down > 0.5 and not crashed else 1.0)
+		knock = maxf(knock, down)
+	vel = up * vel.dot(up) + (vel - up * vel.dot(up)).move_toward(Vector3.ZERO, dt * (25.0 if crashed else 8.0)) # (it stands on a slope; a wreck digs in)
+	if crashed: # (it lies as it fell)
+		omega = Vector3.ZERO.lerp(omega, exp(-dt * 15.0))
+	elif over > 0.0: # (its feet turn it level)
 		var level := att.inverse() * att.y.cross(up)
 		omega += (level * 60.0 - omega * 0.5) * 5.0 * dt
 	else:
@@ -157,8 +162,9 @@ func hit(point: Vector3, normal: Vector3) -> void:
 		return
 	if into > 6.0:
 		crashed = true
+	knock = maxf(knock, into)
 	var slide := vel + normal * into
-	var push := normal * into * 1.35 - slide * 0.25
+	var push := normal * into * (1.1 if crashed else 1.35) - slide * 0.25
 	vel += push
 	var lever := (point - pos).limit_length(RADIUS)
 	omega += ((att.inverse() * lever.cross(push * MASS)) / INERTIA * 0.35).limit_length(25.0)

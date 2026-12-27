@@ -2,7 +2,7 @@
 
 An FPV quad to race through gates, seen as real analog video and flown with your own radio. It is a game for
 [fpvNOW](https://github.com/snokvist/fpvNOW): fpvNOW listens to your ExpressLRS receiver on USB and hands on its sticks, the game flies and sends
-its camera's picture as NTSC or PAL, and fpvNOW decodes that as it would a real quad's. So behind a hill the picture breaks up as it does outside.
+its camera's picture as NTSC or PAL, and fpvNOW decodes that as it would a real quad's. So behind a hill the picture breaks up as it does outside, and it tears where the signal meets its own reflections.
 
 ```
 git clone --recursive https://github.com/snokvist/fpvnow-sim && cd fpvnow-sim
@@ -29,7 +29,8 @@ other's way.) With a keyboard, in the game's window: M, the arrows, Enter, Escap
 - **Track**: its code, another one, start again, the channel that puts you back.
 - **Camera**: its angle, the lens in degrees, how much it bends, 4:3 or 16:9 (fpvNOW follows).
 - **Rates**: as Betaflight's *Actual* rates.
-- **Video**: NTSC (as it comes) or PAL, and how far the signal reaches.
+- **Video**: NTSC (as it comes) or PAL, and how far the signal reaches: more than 1 for a cleaner picture, less for a worse one.
+- **Sound**: how loud; 0 is off.
 
 All of it is kept, with your best laps, in `~/.local/share/godot/app_userdata/fpvNOW Sim/settings.cfg`. What the command line says (`--track CODE --wide --pal`) is for that time only.
 
@@ -43,9 +44,10 @@ field it is for. NTSC is quicker than PAL, by about 4 to 6 ms from the stick to 
 - `game/track.gd`: field and course from the code. It throws away what cannot be flown: turns too tight, gates in each other's way.
 - `game/pilot.gd`: flies the racing line by the sticks alone, for the demo and the tests.
 - `game/lens.gdshader`: the lens, and the two propellers in the picture's corners.
+- `game/sounds.gd`: the motors, the air, knocks and gates, made at the start; from the speakers, not by the video's sound carrier.
 - `game/menu.gd`: the menu, by sticks or keys; `game/osd.gd` writes it.
-- `native/`: fpvNOW's `sim/link.h` for Godot.
+- `native/`: fpvNOW's `sim/link.h` for Godot, and `fading.h`: the signal and its reflections, some thousand times a second.
 
 `godot --headless --path game --script tests/run.gd` runs the tests.
 
-Not there yet: sound, a ghost of your best lap, a battery. GPL-2.0-only, as fpvNOW, whose code it uses.
+GPL-2.0-only, as fpvNOW, whose code it uses.
