@@ -27,26 +27,30 @@ public:
   // From here on fpvNOW is looked for, until this object goes
   void start(const String &name, bool ntsc) {
     using Standard = sim::Transmitter::Standard;
-    _air = {}; // (it uses the link)
-    _link.emplace(name.utf8().get_data(), ntsc ? Standard::Ntsc : Standard::Pal, 5806e6);
+    _link.emplace(name.utf8().get_data(), ntsc ? Standard::Ntsc : Standard::Pal, 5806e6, sim::kSocket, [this, fading = Fading()]() mutable { return fading.step(_speed * sim::Link::kBank, _straight, _thrown); });
     _field = 0, _length = ntsc ? 1001 / 60. : 20, _need = _length;
-    _air = std::jthread([this](const std::stop_token &end) {
-      Fading fading;
-      auto was = Clock::now();
-      while (!end.stop_requested()) {
-        std::this_thread::sleep_for(std::chrono::microseconds(_link->connected() ? 400 : 50000)); // (as often as the link asks: each bank)
-        const auto now = Clock::now();
-        const auto db = fading.step(_speed * std::min(0.1, Ms(now - was).count() / 1e3), _straight, _thrown);
-        _link->signal(db[0], db[1]), was = now;
-      }
-    });
   }
   void picture(const Ref<Image> &i) { // RGBA8
     if (!_link || !i.is_valid() || i->get_format() != Image::FORMAT_RGBA8)
       return;
     _link->picture(i->ptr(), i->get_width(), i->get_height());
-    const double took = Ms(Clock::now() - _began).count();
-    _need = std::min(_length, std::max(took, _need + (took - _need) * 0.003)); // (forgotten within seconds)
+    taken();
+  }
+  // The same of a texture of OpenGL's, on the thread that draws: straight to where it is sent from. false: it cannot be had so
+  bool texture(int64_t id, Vector2i size) {
+    using Bind = void (*)(unsigned, unsigned);
+    using Get = void (*)(unsigned, int, unsigned, unsigned, void *);
+    static void *gl = dlopen("libGL.so.1", RTLD_NOW | RTLD_NOLOAD); // (Godot's, if that is what it draws with)
+    static const auto bind = reinterpret_cast<Bind>(gl ? dlsym(gl, "glBindTexture") : nullptr);
+    static const auto get = reinterpret_cast<Get>(gl ? dlsym(gl, "glGetTexImage") : nullptr);
+    if (!_link || !id || !bind || !get)
+      return false;
+    constexpr unsigned k2d = 0x0DE1, kRgba = 0x1908, kByte = 0x1401; // GL_TEXTURE_2D, GL_RGBA, GL_UNSIGNED_BYTE
+    bind(k2d, static_cast<unsigned>(id));
+    _link->picture(size.x, size.y, [&](uint8_t *to) { get(k2d, 0, kRgba, kByte, to); });
+    bind(k2d, 0);
+    taken();
+    return true;
   }
   // The signal over the noise, dB: what comes straight and what is thrown back (fading.h); the quad's speed, m/s
   void air(double straight, double thrown, double speed) { _straight = straight, _thrown = thrown, _speed = speed; }
@@ -59,10 +63,8 @@ public:
   int64_t wait_field() {
     if (!_link)
       return 0;
-    const auto end = Clock::now() + std::chrono::milliseconds(60);
     const bool late = _link->fields() != _field;
-    while (_link->fields() == _field && Clock::now() < end)
-      std::this_thread::sleep_for(std::chrono::microseconds(200));
+    _link->wait_field(_field, Clock::now() + std::chrono::milliseconds(60));
     if (late) // (it began already: a field was missed, or nearly)
       _need = std::min(_length, _need + 1);
     else if (const double spare = _length - _need - 3; spare > 0)
@@ -118,6 +120,7 @@ protected:
   static void _bind_methods() {
     ClassDB::bind_method(D_METHOD("start", "name", "ntsc"), &FpvLink::start);
     ClassDB::bind_method(D_METHOD("picture", "image"), &FpvLink::picture);
+    ClassDB::bind_method(D_METHOD("texture", "id", "size"), &FpvLink::texture);
     ClassDB::bind_method(D_METHOD("air", "straight", "thrown", "speed"), &FpvLink::air);
     ClassDB::bind_method(D_METHOD("wide", "on"), &FpvLink::wide);
     ClassDB::bind_method(D_METHOD("wait_field"), &FpvLink::wait_field);
@@ -130,13 +133,16 @@ protected:
   }
 
 private:
-  std::optional<sim::Link> _link;
+  void taken() {
+    const double took = Ms(Clock::now() - _began).count();
+    _need = std::min(_length, std::max(took, _need + (took - _need) * 0.003)); // (forgotten within seconds)
+  }
   uint64_t _field = 0;
   double _length = 20, _need = 20; // ms: a field, a frame
   Clock::time_point _began;
   double _till = 0; // s: sticks_each's
   std::atomic<double> _straight{40}, _thrown{0}, _speed{0};
-  std::jthread _air; // (last: it ends before what it uses)
+  std::optional<sim::Link> _link; // (last: it ends before what its thread uses)
 };
 
 extern "C" GDExtensionBool GDE_EXPORT fpvnow_link_init(GDExtensionInterfaceGetProcAddress get, GDExtensionClassLibraryPtr library, GDExtensionInitialization *init) {
