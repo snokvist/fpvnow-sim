@@ -89,7 +89,7 @@ func sticks(v: Vector4, dt: float) -> void:
 func wait(dt: float) -> void:
 	if _unsaved >= 0.0:
 		_unsaved += dt
-		if _unsaved > 1.0:
+		if _unsaved > 0.3: # (soon: fpvNOW ends the game without a word when Sim is left)
 			save()
 
 func _repeats(way: Way) -> bool:

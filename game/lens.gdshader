@@ -35,11 +35,13 @@ float motor(vec3 q) {
 	float bell = bar(r - 0.205, q.z, -0.235, -0.075) - 0.015, base = bar(r - 0.17, q.z, ARM, -0.235);
 	return min(min(bell, base), bar(r - 0.05, q.z, -0.075, 0.0)); // (and its shaft)
 }
-float arm(vec3 q) { // from under the motor in and back, to the body: its front is below the picture
+float arm(vec3 q) { // from under the motor in and back, and the body's front, which only the widest lens has in the picture
 	vec2 to = vec2(-prop.x, -prop.z * cos(LEAN) - prop.y * sin(LEAN) + 0.8);
 	float l = clamp(dot(q.xy, to) / dot(to, to), 0.0, 1.0);
 	float broad = mix(0.235, 0.115, smoothstep(0.08, 0.40, l * length(to)));
-	return bar(length(q.xy - l * to) - broad, q.z, ARM - 0.08, ARM) - 0.008;
+	vec2 o = vec2(abs(q.x - to.x) - 0.32, abs(q.y - to.y + 1.0) - 1.12);
+	float body = length(max(o, 0.0)) + min(max(o.x, o.y), 0.0);
+	return bar(min(length(q.xy - l * to) - broad, body), q.z, ARM - 0.08, ARM) - 0.008;
 }
 float frame(vec3 q) {
 	return min(motor(q), arm(q));
@@ -79,7 +81,7 @@ void fragment() {
 			vec3 q = from + go * there;
 			vec2 e = vec2(0.004, -0.004);
 			vec3 n = normalize(e.xyy * frame(q + e.xyy) + e.yyx * frame(q + e.yyx) + e.yxy * frame(q + e.yxy) + e.xxx * frame(q + e.xxx));
-			float sun = max(dot(n, normalize(vec3(-0.35, 0.3, 0.9))), 0.0), rim = pow(1.0 - abs(dot(n, go)), 3.0);
+			float sun = max(dot(n, normalize(vec3(-0.35, 0.3, 0.9))), 0.0), rim = pow(max(1.0 - abs(dot(n, go)), 0.0), 3.0);
 			bool of_motor = motor(q) < arm(q);
 			vec3 made = of_motor ? vec3(0.23, 0.23, 0.26) : vec3(0.15, 0.155, 0.17);
 			if (of_motor && q.z < -0.20 && q.z > -0.235)
