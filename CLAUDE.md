@@ -27,9 +27,9 @@ quad's and hands back the sticks of an ExpressLRS receiver on UART. README.md: h
 
 ## Where it stands
 
-fpvNOW's half is pull request snokvist/fpvNOW#68, branch `claude/bold-cannon-84444d`. **Once that is merged, set the submodule's branch in `.gitmodules` to `main`, and move it there.**
+fpvNOW's half is in its `main` (snokvist/fpvNOW#68, merged 2026-12-27); no release of fpvNOW has it yet (v0.2.0 does not).
 
-Only tested on a machine without a graphics chip, with the fake radio. To be tried on real hardware, in this order:
+Flown on a PC (Radeon 760M: a frame takes 6 to 10 ms) with a real receiver on ttyACM. Still to be tried, in this order:
 
 1. "A frame takes .. ms" under the game's picture, with both programs running. Over about 10 ms on a Steam Deck: draw the world smaller (the 1920 in `camera.gd`).
    Well under: the 3 ms of margin in `wait_field` can shrink to 1.5.
