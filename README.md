@@ -23,6 +23,9 @@ python3 and curl; `run.sh` gets Godot 4.5.1 by itself. Until your radio is heard
 The game's window has the settings: the camera's shape (4:3 or 16:9: fpvNOW follows), PAL or NTSC, the lens and how much it bends, the camera's angle, your rates (as Betaflight's
 *Actual* rates), and how far the video signal reaches.
 
+It also says how long a frame takes. The shorter, the sooner your sticks are seen: each frame is begun as late as can be for the field it is for. NTSC is
+quicker than PAL, by about 4 to 6 ms from the stick to the picture.
+
 ## Inside
 
 - `game/flight.gd`: the quad, 1000 steps a second: four motors, a rate controller with airmode, thrust and drag. A 5 inch on 6S, 680 g.

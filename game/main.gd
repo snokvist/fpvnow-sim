@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # The game: one frame for each field of video. fpvNOW has the radio and shows the picture; this window has it small, and the settings.
-#   godot --path game -- [--track CODE] [--wide] [--ntsc] [--demo] [--socket @NAME] [--shots FILE.png SECONDS,..]
+#   godot --path game -- [--track CODE] [--wide] [--ntsc] [--demo] [--shots FILE.png SECONDS,..]
 extends Control
 
 const STEPS_A_HIT := 4 # (steps of 1 ms from one look for things in the way to the next)
@@ -14,12 +14,16 @@ var race: Race
 var pilot: Pilot # flies until your radio is heard
 var cam := Camera.new()
 var demo := false # ... and after
-var socket := ""
 
 var _flown := false      # your radio was heard
 var _was_reset := true
 var _db := Vector2(40, 40)
 var _t := 0.0
+var _since := 0.0        # ... it was put at the start
+var _left := 0.0         # of the time, not yet flown: under a step
+var _steps := 0
+var _sending := false
+var _fit := AspectRatioContainer.new()
 var _shots: Array[float] = []
 var _shot_file := ""
 var _ball := SphereShape3D.new()
@@ -36,7 +40,6 @@ func _ready() -> void:
 			"--wide": s.v.wide = true
 			"--ntsc": s.v.ntsc = true
 			"--demo": demo = true
-			"--socket": socket = a[i + 1]
 			"--shots":
 				_shot_file = a[i + 1]
 				for x in a[i + 2].split(","):
@@ -46,16 +49,16 @@ func _ready() -> void:
 	add_child(cam)
 	_panel()
 	new_track(s.v.track)
-	apply()
 	connect_link()
+	apply()
 
 func connect_link() -> void:
-	link.start("fpvNOW Sim", s.v.ntsc, socket)
-	link.wide(s.v.wide)
+	link.start("fpvNOW Sim", s.v.ntsc)
 
 func apply() -> void:
 	cam.set_lens(s.v.fov, s.v.warp, s.v.wide, 480 if s.v.ntsc else 576)
 	link.wide(s.v.wide)
+	_fit.ratio = 16.0 / 9.0 if s.v.wide else 4.0 / 3.0
 	flight.rates = Vector3(s.v.centre, s.v.most, s.v.expo)
 	flight.yaw_rates = Vector3(s.v.yaw_centre, s.v.yaw_most, s.v.yaw_expo)
 
@@ -70,11 +73,15 @@ func new_track(code: String) -> void:
 		world.queue_free()
 	world = World.new(track)
 	cam.put(world)
+	new_race()
+
+func new_race() -> void:
 	race = Race.new(track)
-	race.best = s.best.get(code, 0.0)
+	race.best = s.best.get(track.code, 0.0)
 	again()
 
 func again() -> void:
+	_since = 0.0
 	flight.place(track.start, track.start_dir)
 	race.again()
 	world.show_next(0)
@@ -104,33 +111,37 @@ func _fly(dt: float) -> void:
 	var heard := r[16] > 0.0
 	if heard and not _flown and not demo:
 		_flown = true
-		again()
-	var mine := _flown and not demo
+		new_race() # (the demo's laps are not yours)
 	var stick := Vector4(r[0], r[1], r[2], r[3])
-	var arm := mine and heard and r[17] > 0.0
-	if mine and heard:
+	var arm := _flown and heard and r[17] > 0.0
+	if _flown and heard:
 		var now := r[int(s.v.reset_channel) - 1] > 0.3
 		if now and not _was_reset:
 			again()
 		_was_reset = now
-	if not mine:
+	if not _flown:
 		arm = true
-		if flight.crashed or (_t > 5.0 and flight.on_ground and flight.vel.length() < 0.1 and flight.armed):
+		if flight.crashed or (_since > 5.0 and flight.on_ground and flight.vel.length() < 0.1 and flight.armed):
 			again()
-	var steps := maxi(1, roundi(dt / Flight.DT))
+	_since += dt
+	_left += dt
+	var steps := roundi(_left / Flight.DT)
+	_left -= steps * Flight.DT
 	for i in steps:
-		if not mine and i % 4 == 0:
+		_steps += 1
+		var look := _steps % STEPS_A_HIT == 0
+		if not _flown and look:
 			stick = pilot.sticks(flight, track)
 			if not flight.armed:
 				stick.z = -1.0
 		var was := flight.pos
 		flight.step(stick.x, stick.y, stick.z, stick.w, arm)
-		if i % STEPS_A_HIT == 0:
+		if look:
 			flight.ground(track.height(flight.pos.x, flight.pos.z), track.up(flight.pos.x, flight.pos.z), STEPS_A_HIT * Flight.DT)
 			_look_out()
-		if race.step(was, flight.pos, dt / steps):
+		if not flight.crashed and race.step(was, flight.pos, Flight.DT):
 			world.show_next(race.next)
-			if race.next == 1 and race.last > 0.0 and mine and race.best < s.best.get(track.code, INF):
+			if race.next == 1 and race.lap > 1 and _flown and race.best < s.best.get(track.code, INF):
 				s.best[track.code] = race.best
 				s.save_file()
 
@@ -139,13 +150,17 @@ func _look_out() -> void:
 	_ask.transform = Transform3D(Basis.IDENTITY, flight.pos)
 	_ask.motion = flight.vel * Flight.DT * STEPS_A_HIT
 	var space := cam.space()
-	if space.cast_motion(_ask)[1] >= 1.0:
-		return
-	_ask.transform.origin += _ask.motion
+	var far := space.cast_motion(_ask)[1]
+	if far < 1.0: # (just into it: further, and it might be nearer to the other side)
+		_ask.transform.origin += _ask.motion * minf(1.0, far + 0.02)
 	_ask.motion = Vector3.ZERO
 	var h := space.get_rest_info(_ask)
-	if not h.is_empty():
-		flight.hit(h.point, h.normal)
+	if h.is_empty():
+		return
+	# out of it again: the cast does not see what the ball is in already
+	var at := _ask.transform.origin
+	flight.pos = at + h.normal * maxf(0.0, Flight.RADIUS - (at - h.point).dot(h.normal))
+	flight.hit(h.point, h.normal)
 
 # The signal at the two antennas: weaker with the distance, behind hills and trees, and uneven from place to place
 func _radio(dt: float) -> void:
@@ -168,30 +183,42 @@ func _write() -> void:
 	o.says = ""
 	o.note = ""
 	o.good = false
-	if _flown and not demo:
+	if _flown:
 		if r[16] == 0.0:
 			o.says = "NO RADIO"
 		elif flight.crashed:
 			o.says = "CRASHED"
 			o.note = "RESET: CHANNEL %d" % s.v.reset_channel
+		elif race.missed > 0.0:
+			o.says = "MISSED GATE"
 		elif race.just > 0.0:
 			o.says = Race.clock(race.last)
 			o.good = race.last == race.best
 			o.note = "BEST LAP" if o.good else "+%.2f" % (race.last - race.best)
 		elif not flight.armed:
 			o.says = "THROTTLE DOWN" if r[17] > 0.0 else "DISARMED"
+			o.note = "" if r[17] > 0.0 else "ARM: CHANNEL 5"
 	else:
-		o.note = "DEMO"
-	o.show_all()
-	_status.text = "%s\n%s\n\nSignal %.0f and %.0f dB\n%.0f km/h, %.1f m up" % [
+		o.note = "DEMO" if demo else "DEMO: SWITCH ON YOUR RADIO"
+	o.queue_redraw()
+	_status.text = "%s\n%s\n\nSignal %.0f and %.0f dB\n%.0f km/h, %.1f m up\n%s" % [
 		"fpvNOW is there" if link.is_there() else link.problem() if link.problem() else "Waiting for fpvNOW: pick Sim there",
 		"Your radio is heard" if r[16] > 0.0 else "Your radio is not heard" if link.is_there() else "", _db.x, _db.y,
-		flight.vel.length() * 3.6, flight.pos.y - track.height(flight.pos.x, flight.pos.z)]
+		flight.vel.length() * 3.6, flight.pos.y - track.height(flight.pos.x, flight.pos.z),
+		"A frame takes %.0f ms" % link.need() if link.is_there() else ""]
 
 func _send() -> void:
 	if not link.is_there() and (_shots.is_empty() or not RenderingServer.render_loop_enabled):
 		return
+	if not _sending:
+		_send_drawn()
+	if not DisplayServer.window_can_draw(): # (minimised, or behind others: Godot draws nothing by itself)
+		RenderingServer.force_draw(false)
+
+func _send_drawn() -> void:
+	_sending = true
 	await RenderingServer.frame_post_draw
+	_sending = false
 	var i := cam.get_texture().get_image()
 	if i == null:
 		return
@@ -211,14 +238,12 @@ func _panel() -> void:
 	var row := HBoxContainer.new()
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(row)
-	var fit := AspectRatioContainer.new()
-	fit.ratio = 4.0 / 3.0
-	fit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var screen := TextureRect.new()
 	screen.texture = cam.get_texture()
 	screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	fit.add_child(screen)
-	row.add_child(fit)
+	_fit.add_child(screen)
+	row.add_child(_fit)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size.x = 300
 	box.add_theme_constant_override("separation", 6)
@@ -268,13 +293,10 @@ func _panel() -> void:
 		new_track(Track.random_code())
 		s.save_file())
 	box.add_child(other)
-	choice.call("Camera", "wide", ["4:3", "16:9"], func() -> void:
-		apply()
-		fit.ratio = 16.0 / 9.0 if s.v.wide else 4.0 / 3.0)
+	choice.call("Camera", "wide", ["4:3", "16:9"], apply)
 	choice.call("Video", "ntsc", ["PAL", "NTSC"], func() -> void:
-		apply()
-		connect_link())
-	fit.ratio = 16.0 / 9.0 if s.v.wide else 4.0 / 3.0
+		connect_link()
+		apply())
 	number.call("Lens, degrees", "fov", 80, 150, 1)
 	number.call("Warp", "warp", 0, 1, 0.05)
 	number.call("Camera angle", "tilt", 0, 60, 1)

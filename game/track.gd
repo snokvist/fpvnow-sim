@@ -12,6 +12,8 @@ const FRAME := 0.35            # how wide its frame is
 const PER_LEG := 24            # points of the racing line from one gate to the next
 const LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" # (none that look alike)
 
+const BESIDE := -2.0
+
 enum Kind { GROUND, HIGH, TOWER } # TOWER: two openings, one over the other
 
 class Gate:
@@ -21,7 +23,8 @@ class Gate:
 	var base: float    # the ground there
 	var top: bool      # a tower's upper one
 
-	# Between a and b: how far along (0 .. 1) it went through the opening the right way; -1: it did not
+	# Between a and b: how far along (0 .. 1) it went through the opening the right way; -1: it did not;
+	# BESIDE: near it, but not through
 	func passed(a: Vector3, b: Vector3) -> float:
 		var da := (a - pos).dot(dir)
 		var db := (b - pos).dot(dir)
@@ -29,7 +32,8 @@ class Gate:
 			return -1.0
 		var t := da / (da - db)
 		var p := a.lerp(b, t) - pos
-		return t if absf(p.dot(dir.cross(Vector3.UP))) < OPEN.x / 2 and absf(p.y) < OPEN.y / 2 else -1.0
+		var aside := absf(p.dot(dir.cross(Vector3.UP)))
+		return t if aside < OPEN.x / 2 and absf(p.y) < OPEN.y / 2 else BESIDE if aside < 8.0 else -1.0
 
 var code: String
 var gates: Array[Gate] = []
@@ -127,9 +131,10 @@ func _course() -> bool:
 	gates.clear()
 	var n := 7 + int(_roll() * 5)
 	var from := _between(0, TAU)
+	var round := 1 if _roll() < 0.5 else -1 # (to the right or to the left)
 	var flat: Array[Vector2] = []
 	for i in n:
-		var way := from + (i + _between(-0.28, 0.28)) * TAU / n
+		var way := from + (i + _between(-0.28, 0.28)) * round * TAU / n
 		flat.append(Vector2(cos(way), sin(way)) * _between(28, 92))
 	for i in n:
 		var before := flat[(i + n - 1) % n]
@@ -185,14 +190,19 @@ func _finish() -> void:
 	start = g.pos - g.dir * 14.0
 	start.y = height(start.x, start.z) + 0.05
 	var side := g.dir.cross(Vector3.UP)
+	var least := INF
+	var best := Vector3.ZERO
 	for off: float in [9.0, -9.0, 14.0, -14.0, 20.0, -20.0, 28.0, -28.0]: # (beside the start, where nobody flies)
 		antenna = start + side * off - g.dir * 3.0
-		var free := true
-		for q in line:
-			free = free and Vector2(q.x - antenna.x, q.z - antenna.z).length() > 6.0
-		if free:
-			break
-	antenna.y = height(antenna.x, antenna.z) + 2.0
+		antenna.y = height(antenna.x, antenna.z) + 2.0
+		var bad := 0.0
+		for i in range(0, line.size(), 3): # (and from where most of the line is seen)
+			var q := line[i]
+			bad += hidden(q) + (1000.0 if Vector2(q.x - antenna.x, q.z - antenna.z).length() < 6.0 else 0.0)
+		if bad < least:
+			least = bad
+			best = antenna
+	antenna = best
 	for i in gates.size(): # a flag inside each sharp turn between two gates
 		var k := i * PER_LEG + PER_LEG / 2
 		var a := line[k - 4]

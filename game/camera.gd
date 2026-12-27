@@ -10,7 +10,6 @@ var _world := SubViewport.new()
 var _glass := TextureRect.new()
 var _lens := ShaderMaterial.new()
 var _turned := Vector2(0.1, 0.27)
-var _spin := 0.0
 
 func _init() -> void:
 	render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -68,6 +67,5 @@ static func angle_at(r: float, edge: float, straight: float) -> float: # (as the
 func spin(left: float, right: float, dt: float) -> void:
 	const FULL := 400.0 # turns a second
 	_turned = Vector2(fmod(_turned.x + left * FULL * dt, 1.0), fmod(_turned.y + right * FULL * dt, 1.0))
-	_spin = (left + right) / 2 * FULL / 1000.0 # (open for a millisecond)
 	_lens.set_shader_parameter("turned", _turned)
-	_lens.set_shader_parameter("swept", _spin)
+	_lens.set_shader_parameter("swept", (left + right) / 2 * FULL / 1000.0) # (open for a millisecond)

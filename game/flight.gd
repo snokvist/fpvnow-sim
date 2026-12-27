@@ -9,7 +9,7 @@ const MASS := 0.68
 const G := 9.81
 const THRUST := 15.0           # N, each motor at full speed, standing
 const ARM := 0.08              # m, a motor from the middle, along each axis
-const SPIN := 0.014            # Nm of yaw for each N
+const SPIN := 0.022            # Nm of yaw for each N
 const INERTIA := Vector3(0.0035, 0.0052, 0.0030) # pitch, yaw, roll
 const MOTOR_S := 0.018         # a motor follows its command so slowly
 const IDLE := 0.055
@@ -33,6 +33,7 @@ var armed := false
 var crashed := false
 var on_ground := false
 var _wait_low := true          # (the throttle has to be down once before they start)
+var _flying := false           # ... and up once before it turns: it would tip over where it stands
 
 static func rate_of(stick: float, r: Vector3) -> float: # rad/s
 	var x := absf(stick)
@@ -49,6 +50,7 @@ func place(at: Vector3, ahead: Vector3) -> void:
 	crashed = false
 	on_ground = true
 	_wait_low = true
+	_flying = false
 
 # One millisecond. The sticks from -1 to 1 as a radio has them: right, ahead, up, right
 func step(roll: float, pitch: float, thr: float, yaw: float, arm: bool) -> void:
@@ -58,14 +60,15 @@ func step(roll: float, pitch: float, thr: float, yaw: float, arm: bool) -> void:
 	elif throttle < 0.05:
 		_wait_low = false
 	armed = arm and not _wait_low and not crashed
-	var target := Vector3(-rate_of(pitch, rates), -rate_of(yaw, yaw_rates), -rate_of(roll, rates))
+	_flying = armed and (_flying or throttle > 0.2)
+	var target := Vector3(-rate_of(pitch, rates), -rate_of(yaw, yaw_rates), -rate_of(roll, rates)) if _flying else Vector3.ZERO
 	# the mixer: what each axis needs, then all four into what a motor can do (airmode: turning goes before thrust)
 	var a := (target - omega) * GAIN
 	var mean := maxf(0.25, (motors[0] + motors[1] + motors[2] + motors[3]) / 4.0)
 	var per := 8.0 * THRUST * mean
 	var p := a.x * INERTIA.x / (per * ARM)
 	var r := a.z * INERTIA.z / (per * ARM)
-	var y := clampf(a.y * INERTIA.y / (per * SPIN), -0.25, 0.25)
+	var y := clampf(a.y * INERTIA.y / (per * SPIN), -0.15, 0.15) # (more, and it climbs with every turn)
 	# (nose up: the front ones; to the left: the right ones; yaw to the left: front right and rear left)
 	var m0 := p + r + y
 	var m1 := p - r - y
@@ -111,7 +114,7 @@ func ground(height: float, up: Vector3, dt: float) -> void:
 	if down > 9.0:
 		crashed = true
 	var over := att.y.dot(up)
-	if over < 0.3 and vel.length() < 3.0: # (on its back or its side: it does not get up again)
+	if over < 0.3 and (down > 1.5 or vel.length() < 3.0): # (on its back or its side: it does not get up again)
 		crashed = true
 	if down > 0.0:
 		vel += up * down * (1.3 if down > 0.5 else 1.0)

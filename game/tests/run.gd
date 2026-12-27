@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_tracks()
 	_pilot()
 	await _world()
+	await _game()
 	print("ok" if failed == 0 else "%d failed" % failed)
 	quit(1 if failed else 0)
 
@@ -63,6 +64,18 @@ func _flight() -> void:
 	for k in 300:
 		y.step(0, 0, 0, 0.5, true)
 	check((-y.att.z).x > 0.1, "yaw right turns right")
+	# whipped left and right at hover throttle it stays about where it is
+	y.place(Vector3.ZERO, Vector3.FORWARD)
+	y.step(0, 0, -1, 0, true)
+	for k in 2400:
+		y.step(0, 0, low, 1.0 if k / 300 % 2 else -1.0, true)
+	check(absf(y.pos.y) < 5.0, "turning, it climbs %.1f m" % y.pos.y)
+	# a stick to the side does not tip it over where it stands
+	y.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
+	for k in 1000:
+		y.step(1, 1, -1, 0, true)
+		y.ground(0, Vector3.UP, Flight.DT)
+	check(y.armed and y.att.y.y > 0.99, "it stands, whatever the sticks")
 	# straight up at full throttle; level at full throttle
 	var v := Flight.new()
 	v.place(Vector3.ZERO, Vector3.FORWARD)
@@ -87,6 +100,13 @@ func _flight() -> void:
 		if k % 4 == 0:
 			s.ground(-0.3 * s.pos.x, Vector3(0.3, 1, 0).normalized(), 0.004)
 	check(s.pos.length() < 0.3 and not s.crashed, "... on a slope too %s" % s.pos)
+	s.place(Vector3(0, 1, 0), Vector3.FORWARD)
+	s.att = Basis(Vector3.FORWARD, PI)
+	s.vel = Vector3(0, -5, -16)
+	for k in 300:
+		s.step(0, 0, -1, 0, false)
+		s.ground(0, Vector3.UP, Flight.DT)
+	check(s.crashed, "upside down into the ground breaks it")
 	s.place(Vector3(0, 8, 0), Vector3.FORWARD)
 	for k in 3000:
 		s.step(0, 0, -1, 0, false)
@@ -102,7 +122,7 @@ func _race() -> void:
 		var s := g.dir.cross(Vector3.UP) * aside
 		return r.step(g.pos - d + s, g.pos + d + s, 0.5)
 	check(not through.call(1), "not the first one's turn")
-	check(not through.call(0, true) and not through.call(0, false, 1.6), "backwards, or beside it")
+	check(not through.call(0, true) and r.missed == 0.0 and not through.call(0, false, 1.6) and r.missed > 0.0, "backwards, or beside it")
 	check(through.call(0) and r.lap == 1 and is_equal_approx(r.time, 0.25), "it begins")
 	for i in range(1, t.gates.size()):
 		check(through.call(i), "gate %d" % i)
@@ -114,6 +134,8 @@ func _tracks() -> void:
 	var most := 0
 	var kinds := [0, 0, 0]
 	var shapes := {}
+	var right := 0
+	var bad := 0
 	for i in 150:
 		var t := Track.new("T%d" % i)
 		most = maxi(most, t.tries)
@@ -124,9 +146,18 @@ func _tracks() -> void:
 		for p in t.line:
 			check(p.y > t.height(p.x, p.z) + 1.3, "the line is over the ground")
 		check(t.trees.size() > 60, "trees")
+		var round := 0.0
+		for g in t.gates.size():
+			round += Vector2(t.gates[g - 1].dir.x, t.gates[g - 1].dir.z).angle_to(Vector2(t.gates[g].dir.x, t.gates[g].dir.z))
+		right += 1 if round > 0 else 0
+		var hidden := 0
+		for p in t.line:
+			hidden += 1 if t.hidden(p) > 0.8 else 0
+		bad += 1 if hidden > t.line.size() / 5 else 0
 		shapes[t.gates[1].pos.snapped(Vector3.ONE)] = true
 	check(shapes.size() == 150, "all different")
-	print("150 tracks in %.1f s, at most %d tries; gates low, high, towers: %s" % [(Time.get_ticks_msec() - t0) / 1000.0, most, kinds])
+	print("150 tracks in %.1f s, at most %d tries; gates low, high, towers: %s; %d turn right; on %d more than a fifth is behind hills" % [(Time.get_ticks_msec() - t0) / 1000.0, most, kinds, right, bad])
+	check(right > 45 and right < 105 and bad < 6, "both ways round, and seen from the antenna")
 	var a := Track.new("k7-f2")
 	var b := Track.new("K7F2")
 	check(a.line == b.line and a.trees == b.trees, "the same seed, the same track")
@@ -138,7 +169,7 @@ func _tracks() -> void:
 	check(sum == KNOWN, "K7F2 is another one now")
 	check(Track.clean("a b-1_é") == "AB1" and Track.random_code().length() == 4, "codes")
 
-const KNOWN := 742083
+const KNOWN := 1685786
 
 # What is in the way is where it is seen: the openings are free, their frames are not; and hitting one hurts
 func _world() -> void:
@@ -180,6 +211,50 @@ func _world() -> void:
 	f.vel = Vector3(0, 0, -15)
 	f.hit(f.pos + Vector3(0, 0, -0.14), Vector3.BACK)
 	check(f.crashed, "a fast one breaks it")
+
+# The whole of it, without fpvNOW: by _fly alone
+func _game() -> void:
+	var m: Control = load("res://main.tscn").instantiate()
+	m.s.file = "user://test.cfg"
+	root.add_child(m)
+	m.set_process(false)
+	m.new_track("K7F2")
+	await physics_frame
+	await physics_frame
+	var f: Flight = m.flight
+	for k in 500:
+		m._fly(0.02)
+	m.again()
+	for k in 200:
+		m._fly(0.02)
+	check(f.pos.distance_to(m.track.start) > 20.0, "the demo starts again, 10 s on")
+	# from here on it is yours, disarmed: it falls and flies as it is thrown
+	m._flown = true
+	var g: Track.Gate = m.track.gates[0]
+	var right := g.dir.cross(Vector3.UP)
+	var bar := g.pos.y + Track.OPEN.y / 2 + Track.FRAME
+	f.place(Vector3(g.pos.x, bar + Flight.RADIUS + 0.05, g.pos.z) + right * 1.6, g.dir)
+	for k in 100:
+		m._fly(0.02)
+	check(f.pos.y > bar, "it stands on a gate: %.2f m under its top" % (bar - f.pos.y))
+	var through := 0
+	for v: float in [1.0, 3.0, 10.0, 25.0, 33.0, 40.0]:
+		for k in 40:
+			m.again()
+			f.pos = g.pos - g.dir * (1.0 + k * 0.01) + right * (Track.OPEN.x + Track.FRAME) / 2
+			f.vel = g.dir.rotated(Vector3.UP, 0.35 if k % 2 else 0.0) * v
+			for i in int(1300.0 / v / 20.0) + 1:
+				f.vel.y = 0.0
+				m._fly(0.02)
+				through += 1 if (f.pos - g.pos).dot(g.dir) > 0.4 and absf((f.pos - g.pos).dot(right) - (Track.OPEN.x + Track.FRAME) / 2) < Track.FRAME / 2 else 0
+	check(through == 0, "%d times through a gate's side" % through)
+	m.again()
+	f.pos = g.pos - g.dir
+	f.vel = g.dir * 10.0
+	f.crashed = true
+	m._fly(0.2)
+	check((f.pos - g.pos).dot(g.dir) > 0.5 and m.race.lap == 0, "a wreck begins no lap")
+	m.queue_free()
 
 func _pilot() -> void:
 	for code in ["K7F2", "T1", "T2", "T3", "T4", "T5"]:

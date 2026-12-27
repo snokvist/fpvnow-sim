@@ -4,20 +4,20 @@
 class_name Pilot
 extends RefCounted
 
-var fast := 15.0  # m/s, at most
+const FAST := 15.0 # m/s, at most
 var _at := 0      # on the line
 var _speeds := PackedFloat32Array()
 
-func _init(t: Track, start_leg := -1) -> void:
+func _init(t: Track) -> void:
 	var n := t.line.size()
-	_at = n - 6 if start_leg < 0 else start_leg * Track.PER_LEG
+	_at = n - 6 # (short of gate 0)
 	_speeds.resize(n)
 	for i in n: # (as the turn allows)
 		var a := t.line[(i + n - 3) % n]
 		var b := t.line[i]
 		var c := t.line[(i + 3) % n]
 		var turn := absf(Vector2(b.x - a.x, b.z - a.z).angle_to(Vector2(c.x - b.x, c.z - b.z)))
-		_speeds[i] = minf(fast, sqrt(11.0 * (a.distance_to(b) + b.distance_to(c)) / 2 / maxf(turn, 0.01)))
+		_speeds[i] = minf(FAST, sqrt(11.0 * (a.distance_to(b) + b.distance_to(c)) / 2 / maxf(turn, 0.01)))
 	for k in 2: # (and braking in time for it)
 		for i in range(n - 1, -1, -1):
 			var after := _speeds[(i + 1) % n]
@@ -53,7 +53,7 @@ func sticks(f: Flight, t: Track) -> Vector4:
 	want = want.limit_length(18.0) + Vector3(0, Flight.G, 0)
 	if want.y < 2.0:
 		want.y = 2.0
-	var drag := f.vel * (0.010 * f.vel.length() + 0.05) / Flight.MASS
+	var drag := f.vel * (Flight.DRAG.x * f.vel.length() + Flight.ROTOR_DRAG) / Flight.MASS
 	var up := (want + drag).normalized()
 	var off := f.att.inverse() * f.att.y.cross(up) # (the turn that brings its up there, body)
 	var look := f.att.inverse() * way

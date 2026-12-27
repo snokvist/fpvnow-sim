@@ -21,9 +21,6 @@ func fit(wide: bool, lines: int) -> void: # (drawn 576 high in square pixels, th
 	size = Vector2(1024 if wide else 768, 576)
 	scale = Vector2(720.0 / size.x, lines / 576.0)
 
-func show_all() -> void:
-	queue_redraw()
-
 func _write(text: String, at: Vector2, align: int, px: int, colour := Color(0.95, 0.95, 0.95)) -> void:
 	if text.is_empty():
 		return

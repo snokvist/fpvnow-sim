@@ -36,7 +36,6 @@ func _init(t: Track) -> void:
 	_box(Vector3(2.6, 0.1, 2.6), Transform3D(Basis.IDENTITY, t.antenna + Vector3(0, 0.6, 1.2)), _white)
 	for x in [-1.2, 1.2]:
 		_box(Vector3(0.08, 2.8, 0.08), Transform3D(Basis.IDENTITY, t.antenna + Vector3(x, -0.8, 2.4)), _dark, true)
-	show_next(0)
 
 func _light() -> void:
 	var sun := DirectionalLight3D.new()
@@ -177,10 +176,13 @@ func _trees(t: Track) -> void:
 		m.multimesh = many
 		m.material_override = _paint(part[2])
 		add_child(m)
-	for i in t.trees.size(): # (three cylinders come near enough to a cone)
+	var points := crown.create_convex_shape().points
+	for i in t.trees.size():
 		var h := t.tree_heights[i]
-		for c: Array in [[0.0, 0.25, 0.05], [0.2, 0.55, 0.19], [0.55, 0.95, 0.08]]:
-			var shape := CylinderShape3D.new()
-			shape.radius = c[2] * h
-			shape.height = (c[1] - c[0]) * h
-			_solid(shape, Transform3D(Basis.IDENTITY, t.trees[i] + Vector3(0, (c[0] + c[1]) / 2 * h, 0)))
+		var cone := ConvexPolygonShape3D.new()
+		cone.points = Transform3D(Basis.from_scale(Vector3.ONE * h), Vector3.ZERO) * points
+		_solid(cone, Transform3D(Basis(Vector3.UP, i * 1.7), t.trees[i] + Vector3(0, h * 0.6, 0)))
+		var stem := CylinderShape3D.new()
+		stem.radius = 0.04 * h
+		stem.height = 0.3 * h
+		_solid(stem, Transform3D(Basis.IDENTITY, t.trees[i] + Vector3(0, h * 0.1, 0)))

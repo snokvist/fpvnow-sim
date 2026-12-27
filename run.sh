@@ -11,7 +11,7 @@ if [ ! -x "$G" ]; then
   python3 -m zipfile -e .godot-bin/godot.zip .godot-bin
   chmod +x "$G"
 fi
-[ -d build ] || cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release > build.log || { cat build.log; exit 1; }
 cmake --build build -j"$(nproc)"
 if [ ! -d game/.godot ]; then # (Godot 4.5 falls over at the end of its first look where it finds an extension only then: it is told before)
   mkdir game/.godot
