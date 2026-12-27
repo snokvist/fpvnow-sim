@@ -203,5 +203,11 @@ func lines() -> Array:
 	out.append(["EXIT" if page == "MENU" else "BACK", ""])
 	return out
 
-func help() -> String:
-	return "PITCH: LETTER  ROLL: NEXT  YAW LEFT: DONE" if at >= 0 else "PITCH: UP, DOWN  ROLL: CHANGE  YAW LEFT: BACK"
+# How: each a word and where the sticks go for it (mode 2, right and up from the middle), the left one and the right one; a third: or there
+const OPENS := ["MENU", Vector2(-1, 0), Vector2(0, 1)]
+
+func help() -> Array:
+	var turns: bool = at >= 0 or (row < PAGES[page].size() and PAGES[page][row].size() > 3)
+	return [["LETTER" if at >= 0 else "MOVE", Vector2.ZERO, Vector2(0, 1), Vector2(0, -1)],
+		["NEXT" if at >= 0 else "CHANGE", Vector2.ZERO, Vector2(1, 0), Vector2(-1, 0)] if turns else ["SELECT", Vector2.ZERO, Vector2(1, 0)],
+		["DONE" if at >= 0 else "BACK", Vector2(-1, 0), Vector2.ZERO]]

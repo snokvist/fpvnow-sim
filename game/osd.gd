@@ -8,7 +8,8 @@ var left := ["", ""]
 var middle := ""
 var right := ["", ""]
 var says := ""       # in the middle
-var note := ""       # smaller, under it, in lines
+var note := ""       # smaller, under it
+var how := []        # ... under that: what the sticks do (as Menu.help)
 var menu: Menu        # ... or this, when it is open
 var good := false    # the middle one's colour
 var _font: Font = SystemFont.new()
@@ -40,10 +41,8 @@ func _draw() -> void:
 		return
 	_write(middle, Vector2(size.x / 2, 68), 1, 36)
 	_write(says, Vector2(size.x / 2, 250), 1, 44, Color(0.55, 1.0, 0.5) if good else Color(1.0, 0.75, 0.3))
-	var y := 290 if says else 108
-	for line in note.split("\n"):
-		_write(line, Vector2(size.x / 2, y), 1, 22)
-		y += 30
+	_write(note, Vector2(size.x / 2, 290 if says else 108), 1, 22)
+	_how(how, 312)
 
 # (above fpvNOW's HUD, and as little of the picture as it takes: what is set is seen behind it)
 func _menu() -> void:
@@ -56,4 +55,23 @@ func _menu() -> void:
 		var c := Color(0.55, 1.0, 0.5) if i == menu.row else Color(0.95, 0.95, 0.95)
 		_write(rows[i][0], Vector2(middle_x - HALF, 162 + 32 * i), 0, 26, c)
 		_write(rows[i][1], Vector2(middle_x + HALF, 162 + 32 * i), 2, 26, c)
-	_write(menu.help(), Vector2(middle_x, 172 + 32 * rows.size()), 1, 18)
+	_how(menu.help(), 158 + 32 * rows.size())
+
+# Two gimbals for each, as in fpvNOW's menu: orange, where a stick goes
+func _how(ways: Array, y: float) -> void:
+	const G := 38.0
+	const EACH := 172.0
+	const ORANGE := Color(1.0, 0.45, 0.12)
+	var x := size.x / 2 - EACH * ways.size() / 2 + 4
+	for w: Array in ways:
+		for i in 2:
+			var box := Rect2(x + i * (G + 5), y, G, G)
+			draw_rect(box.grow(2), Color(0, 0, 0, 0.55))
+			draw_rect(box, Color(0.95, 0.95, 0.95), false, 2.5)
+			var goes: Vector2 = w[1 + i]
+			var at := func(v: Vector2, c: Color) -> void: draw_circle(box.get_center() + Vector2(v.x, -v.y) * (G / 2 - 8), 5.5, c)
+			at.call(goes, ORANGE if goes else Color(0.95, 0.95, 0.95))
+			if i == 1 and w.size() > 3:
+				at.call(w[3], ORANGE)
+		_write(w[0], Vector2(x + 2 * G + 13, y + G / 2 + 7), 0, 20)
+		x += EACH

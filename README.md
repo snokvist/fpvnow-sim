@@ -23,7 +23,7 @@ python3 and curl; `run.sh` gets Godot 4.5.1 by itself. Until your radio is heard
 ## The menu
 
 It is in the picture, and your radio moves it. While you are disarmed: **throttle in the middle, yaw left and pitch up** opens it, as Betaflight's. Pitch goes up and
-down, roll goes in and changes what is chosen (hold it to go on), yaw left goes back; arming closes it. (fpvNOW's own menu opens with the throttle low, so the two are not in each
+down, roll goes in and changes what is chosen (hold it to go on), yaw left goes back; arming closes it. The picture shows where the sticks go. (fpvNOW's own menu opens with the throttle low, so the two are not in each
 other's way.) With a keyboard, in the game's window: M, the arrows, Enter, Escape, and a track's code can be typed.
 
 - **Track**: its code, another one, start again, the channel that puts you back.

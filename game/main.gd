@@ -222,6 +222,7 @@ func _write() -> void:
 	o.says = ""
 	o.note = ""
 	o.good = false
+	o.how = []
 	if _flown:
 		if r[16] == 0.0:
 			o.says = "NO RADIO"
@@ -236,7 +237,9 @@ func _write() -> void:
 			o.note = "BEST LAP" if o.good else "+%.2f" % (race.last - race.best)
 		elif not flight.armed:
 			o.says = "THROTTLE DOWN" if r[17] > 0.0 else "DISARMED"
-			o.note = "" if r[17] > 0.0 else "ARM: CHANNEL 5\nMENU: THROTTLE MID, YAW LEFT, PITCH UP"
+			if r[17] == 0.0:
+				o.note = "ARM: CHANNEL 5"
+				o.how = [Menu.OPENS]
 	else:
 		o.note = "DEMO" if demo else "DEMO: SWITCH ON YOUR RADIO"
 	o.queue_redraw()
