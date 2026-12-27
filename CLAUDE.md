@@ -24,7 +24,7 @@ quad's and hands back the sticks of an ExpressLRS receiver on UART. README.md: h
 - Rates, thrust, drag, prop wash: the constants on top of `flight.gd`. More `GAIN` alone swings past; it goes with `DAMP`. The wash is random, but each `Flight` has
   the same, and `like` copies it: what the camera shows ahead is what comes.
 - The signal: `main.gd` `_radio` says each frame what comes straight and what is thrown back; `native/fading.h` adds them each 0.4 ms, asked by the
-  of its own, as a fade lasts a few ms: bands in the picture. Set once a frame, it only flickered as a whole.
+  link's thread, as a fade lasts a few ms: bands in the picture. Set once a frame, it only flickered as a whole.
 - Sound (`sounds.gd`): loops made at the start, played faster and slower by the engine. Nothing is made in a frame: that would be delay.
 - Style: as fpvNOW. Short, comments in plain English that say why, SPDX header, no abstraction with one user.
 

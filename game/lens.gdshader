@@ -65,8 +65,14 @@ void fragment() {
 	float down = dot(ray, up);
 	if (p.y > 0.0) {
 		vec3 from = -vec3(prop.x, dot(prop, ahead), dot(prop, up)), go = vec3(ray.x, dot(ray, ahead), down);
-		float t = 0.1, best = 1.0, there = t;
-		for (int k = 0; k < 40 && t < 5.0; k++) {
+		// (all of it lies between two levels: only what of the way is between them needs to be gone)
+		float t = 5.0, till = 5.0, best = 1.0;
+		if (go.z < -1e-3) {
+			t = max(0.1, (from.z - 0.03) / -go.z);
+			till = min(5.0, (from.z - ARM + 0.12) / -go.z);
+		}
+		float there = t;
+		for (int k = 0; k < 40 && t < till; k++) {
 			float off = frame(from + go * t);
 			if (off / t < best) {
 				best = off / t;

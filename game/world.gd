@@ -58,6 +58,7 @@ func _light() -> void:
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.62, 0.70, 0.80)
 	e.ambient_light_energy = 0.7
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED # (nothing here shines)
 	e.fog_enabled = true
 	e.fog_light_color = Color(0.72, 0.80, 0.88)
 	e.fog_density = 0.0016
