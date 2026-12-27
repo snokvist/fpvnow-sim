@@ -2,7 +2,7 @@
 
 An FPV quad to race through gates, seen as real analog video and flown with your own radio. It is a game for
 [fpvNOW](https://github.com/snokvist/fpvNOW): fpvNOW listens to your ExpressLRS receiver on USB and hands on its sticks, the game flies and sends
-its camera's picture as PAL or NTSC, and fpvNOW decodes that as it would a real quad's. So behind a hill the picture breaks up as it does outside.
+its camera's picture as NTSC or PAL, and fpvNOW decodes that as it would a real quad's. So behind a hill the picture breaks up as it does outside.
 
 ```
 git clone --recursive https://github.com/snokvist/fpvnow-sim && cd fpvnow-sim
@@ -29,9 +29,9 @@ other's way.) With a keyboard, in the game's window: M, the arrows, Enter, Escap
 - **Track**: its code, another one, start again, the channel that puts you back.
 - **Camera**: its angle, the lens in degrees, how much it bends, 4:3 or 16:9 (fpvNOW follows).
 - **Rates**: as Betaflight's *Actual* rates.
-- **Video**: PAL or NTSC, and how far the signal reaches.
+- **Video**: NTSC (as it comes) or PAL, and how far the signal reaches.
 
-All of it is kept, with your best laps, in `~/.local/share/godot/app_userdata/fpvNOW Sim/settings.cfg`. What the command line says (`--track CODE --wide --ntsc`) is for that time only.
+All of it is kept, with your best laps, in `~/.local/share/godot/app_userdata/fpvNOW Sim/settings.cfg`. What the command line says (`--track CODE --wide --pal`) is for that time only.
 
 The game's window has the picture, and under it how long a frame takes. The shorter, the sooner your sticks are seen: each frame is begun as late as can be for the
 field it is for. NTSC is quicker than PAL, by about 4 to 6 ms from the stick to the picture.

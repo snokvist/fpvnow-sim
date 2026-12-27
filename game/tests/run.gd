@@ -234,7 +234,8 @@ func _menu() -> void:
 	var s := Settings.new()
 	s.file = "user://test_menu.cfg"
 	DirAccess.remove_absolute(s.file)
-	s.put_once("ntsc", true)
+	check(s.v.ntsc, "NTSC, if nothing else was said")
+	s.put_once("ntsc", false)
 	var m := Menu.new(s)
 	var said := []
 	m.changed.connect(func(k: String) -> void: said.append(k))
@@ -268,7 +269,7 @@ func _menu() -> void:
 	var kept := Settings.new()
 	kept.file = s.file
 	kept.load_file()
-	check(kept.v.tilt == 0.0 and not kept.v.ntsc and s.v.ntsc, "kept, a second later; not what was for once")
+	check(kept.v.tilt == 0.0 and kept.v.ntsc and not s.v.ntsc, "kept, a second later; not what was for once")
 	hold.call(UP)
 	check(m.row == 4, "round, to the last one")
 	hold.call(RIGHT)
@@ -278,7 +279,7 @@ func _menu() -> void:
 	hold.call(RIGHT)
 	said.clear()
 	hold.call(RIGHT, 100)
-	check(not s.v.ntsc and said == ["ntsc"], "held, PAL or NTSC is turned once")
+	check(s.v.ntsc and said == ["ntsc"], "held, PAL or NTSC is turned once")
 	hold.call(BACK)
 	m.row = 0
 	hold.call(RIGHT)

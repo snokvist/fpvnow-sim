@@ -1,0 +1,39 @@
+# fpvnow-sim
+
+A Godot 4.5.1 game that sends its FPV camera as analog video (FM, 20 MS/s, shared memory) to [fpvNOW](https://github.com/snokvist/fpvNOW), which decodes it as a real
+quad's and hands back the sticks of an ExpressLRS receiver on UART. README.md: how it is played. fpvNOW's `docs/simulator.md`: the link, and the delay.
+
+## Build, run, test
+
+- `./run.sh [--demo] [--track CODE] [--wide] [--pal]` gets Godot, builds the extension, imports, starts. `GODOT=/path/to/godot` takes another one.
+- Tests: `$GODOT --headless --path game --script tests/run.gd` prints `ok` (20 s). The `custom_samplers` error with `--headless` is harmless.
+- After a new `class_name`: `$GODOT --headless --path game --import`. After a change in `native/` or `external/fpvnow`: `cmake --build build`.
+- Pictures without fpvNOW: `./run.sh --demo --shots /tmp/x.png 1,5` writes x-1.png and x-5.png, and ends.
+- fpvNOW: `build/fpvnow --sim` in its own repository. Without a radio: `tools/fake_radio.py`.
+
+## How it hangs together
+
+- `external/fpvnow` is a submodule: the game compiles `sim/link.cpp` and `sim/transmitter.cpp` from there. Both sides must agree on `sim/protocol.h` (`kVersion`).
+  A change to the link goes into fpvNOW first; then move the submodule.
+- A frame (`main.gd`): `wait_field` waits for a field of video to begin, then until there is just time to draw (`native/fpv_link.cpp`); the world does the
+  steps of that field (1200 a second: 20 NTSC, 24 PAL), **each with the stick of its own moment**; the camera shows it half a field further on.
+  One stick value for all steps of a frame made the same flick turn 53 to 66 degrees: do not go back to that.
+- `track.gd` must give the same track for the same code for ever: no engine randomness in it. The test has a checksum (`KNOWN`).
+- Rates, thrust, drag: the constants on top of `flight.gd`.
+- Style: as fpvNOW. Short, comments in plain English that say why, SPDX header, no abstraction with one user.
+
+## Where it stands
+
+fpvNOW's half is pull request snokvist/fpvNOW#68, branch `claude/bold-cannon-84444d`. **Once that is merged, set the submodule's branch in `.gitmodules` to `main`, and move it there.**
+
+Only tested on a machine without a graphics chip, with the fake radio. To be tried on real hardware, in this order:
+
+1. "A frame takes .. ms" under the game's picture, with both programs running. Over about 10 ms on a Steam Deck: draw the world smaller (the 1920 in `camera.gd`).
+   Well under: the 3 ms of margin in `wait_field` can shrink to 1.5.
+2. The radio: arming, reset on channel 6, the menu (throttle mid, yaw left, pitch up), and whether held values run too fast (`menu.gd`, `sticks`).
+3. How it flies. Top speed is about 140 km/h, tame for a 5 inch: less `DRAG`.
+4. A receiver on an FTDI chip: fpvNOW asks it for low latency (`src/crsf_serial.cpp`), never tried.
+5. A Deck that slept, and Game Mode with tearing allowed and the performance overlay off.
+
+Known, and left: a new track stops the picture for some 0.16 s; with all cores busy the delay goes from 38 to 48 ms on average, up to 90 (no real-time priority for
+ordinary users). Not begun: sound, a ghost of the best lap, a battery, digital video.

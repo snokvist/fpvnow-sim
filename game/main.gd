@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # The game: one frame for each field of video. fpvNOW has the radio and shows the picture; this window has it small.
-#   godot --path game -- [--track CODE] [--wide] [--ntsc] [--demo] [--shots FILE.png SECONDS,..]
+#   godot --path game -- [--track CODE] [--wide] [--pal | --ntsc] [--demo] [--shots FILE.png SECONDS,..]
 extends Control
 
 const STEPS_A_HIT := 4 # (steps from one look for things in the way to the next)
@@ -41,6 +41,7 @@ func _ready() -> void:
 			"--track": s.put_once("track", Track.clean(a[i + 1]))
 			"--wide": s.put_once("wide", true)
 			"--ntsc": s.put_once("ntsc", true)
+			"--pal": s.put_once("ntsc", false)
 			"--demo": demo = true
 			"--shots":
 				_shot_file = a[i + 1]
