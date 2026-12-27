@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# A 5 inch quad on 6S in acro: four motors, a rate controller with airmode as a flight controller's, thrust and drag. 1000 steps a
+# A 5 inch quad on 6S in acro: four motors, a rate controller with airmode as a flight controller's, thrust and drag. 1200 steps a
 # second. Godot's axes: x right, y up, -z ahead. No picture and no scene in here, so that it can be tested alone.
 class_name Flight
 extends RefCounted
 
-const DT := 0.001
+const HZ := 1200                # steps a second: 24 for each field of PAL's video, 20 for NTSC's
 const MASS := 0.68
 const G := 9.81
 const THRUST := 15.0           # N, each motor at full speed, standing
@@ -22,6 +22,8 @@ const RADIUS := 0.14
 # Betaflight's "Actual" rates: at the stick's middle and at its end (degrees a second), and expo. Roll and pitch; yaw
 var rates := Vector3(70, 670, 0.0)
 var yaw_rates := Vector3(70, 500, 0.0)
+
+var tick := 1.0 / HZ           # s, a step: with NTSC a thousandth more, as its field is
 
 var pos := Vector3.ZERO
 var vel := Vector3.ZERO
@@ -61,12 +63,13 @@ func like(f: Flight) -> void:
 		motors[i] = f.motors[i]
 	crashed = f.crashed
 	on_ground = f.on_ground
+	tick = f.tick
 	rates = f.rates
 	yaw_rates = f.yaw_rates
 	_wait_low = f._wait_low
 	_flying = f._flying
 
-# One millisecond. The sticks from -1 to 1 as a radio has them: right, ahead, up, right
+# One step. The sticks from -1 to 1 as a radio has them: right, ahead, up, right
 func step(roll: float, pitch: float, thr: float, yaw: float, arm: bool) -> void:
 	throttle = clampf((thr + 1.0) / 2.0, 0.0, 1.0)
 	if not arm:
@@ -92,7 +95,7 @@ func step(roll: float, pitch: float, thr: float, yaw: float, arm: bool) -> void:
 	var high := maxf(maxf(m0, m1), maxf(m2, m3))
 	var scale := minf(1.0, (1.0 - IDLE) / maxf(high - low, 1e-6))
 	var base := clampf(IDLE + throttle * (1.0 - IDLE), IDLE - low * scale, 1.0 - high * scale)
-	var k := DT / MOTOR_S
+	var k := tick / MOTOR_S
 	if armed:
 		motors[0] += (base + m0 * scale - motors[0]) * k
 		motors[1] += (base + m1 * scale - motors[1]) * k
@@ -108,14 +111,14 @@ func step(roll: float, pitch: float, thr: float, yaw: float, arm: bool) -> void:
 	var t2 := motors[2] * motors[2] * air
 	var t3 := motors[3] * motors[3] * air
 	var torque := Vector3((t0 + t1 - t2 - t3) * ARM, (t0 - t1 - t2 + t3) * SPIN, (t0 - t1 + t2 - t3) * ARM)
-	omega += torque / INERTIA * DT
-	omega -= omega * 0.4 * DT
+	omega += torque / INERTIA * tick
+	omega -= omega * 0.4 * tick
 	var force := Vector3(-body.x * (DRAG.x * absf(body.x) + ROTOR_DRAG), t0 + t1 + t2 + t3 - DRAG.y * body.y * absf(body.y), -body.z * (DRAG.z * absf(body.z) + ROTOR_DRAG))
-	vel += (att * force / MASS + Vector3(0, -G, 0)) * DT
-	pos += vel * DT
+	vel += (att * force / MASS + Vector3(0, -G, 0)) * tick
+	pos += vel * tick
 	var turn := omega.length()
 	if turn > 1e-6:
-		att = (att * Basis(omega / turn, turn * DT)).orthonormalized()
+		att = (att * Basis(omega / turn, turn * tick)).orthonormalized()
 
 # dt: since the last look. The ground is at `height` under it, facing `up`: it stands, slides, bounces or breaks
 func ground(height: float, up: Vector3, dt: float) -> void:

@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# The game: one frame for each field of video. fpvNOW has the radio and shows the picture; this window has it small, and the settings.
+# The game: one frame for each field of video. fpvNOW has the radio and shows the picture; this window has it small.
 #   godot --path game -- [--track CODE] [--wide] [--ntsc] [--demo] [--shots FILE.png SECONDS,..]
 extends Control
 
-const STEPS_A_HIT := 4 # (steps of 1 ms from one look for things in the way to the next)
-const AHEAD := 10      # steps: half a field (see _seen)
+const STEPS_A_HIT := 4 # (steps from one look for things in the way to the next)
 
 var s := Settings.new()
 var link := FpvLink.new()
@@ -14,6 +13,7 @@ var world: World
 var race: Race
 var pilot: Pilot # flies until your radio is heard
 var cam := Camera.new()
+var menu := Menu.new(s)
 var demo := false # ... and after
 
 var _flown := false      # your radio was heard
@@ -32,16 +32,15 @@ var _shot_file := ""
 var _ball := SphereShape3D.new()
 var _ask := PhysicsShapeQueryParameters3D.new()
 var _status := Label.new()
-var _code := LineEdit.new()
 
 func _ready() -> void:
 	s.load_file()
 	var a := OS.get_cmdline_user_args()
 	for i in a.size():
 		match a[i]:
-			"--track": s.v.track = Track.clean(a[i + 1])
-			"--wide": s.v.wide = true
-			"--ntsc": s.v.ntsc = true
+			"--track": s.put_once("track", Track.clean(a[i + 1]))
+			"--wide": s.put_once("wide", true)
+			"--ntsc": s.put_once("ntsc", true)
 			"--demo": demo = true
 			"--shots":
 				_shot_file = a[i + 1]
@@ -50,7 +49,16 @@ func _ready() -> void:
 	_ball.radius = Flight.RADIUS
 	_ask.shape = _ball
 	add_child(cam)
-	_panel()
+	_window()
+	cam.osd.menu = menu
+	menu.changed.connect(func(key: String) -> void:
+		if key == "ntsc":
+			connect_link()
+		apply())
+	menu.picked.connect(func(code: String) -> void:
+		new_track(code if code else Track.random_code())
+		s.save_file())
+	menu.start_again.connect(again)
 	new_track(s.v.track)
 	connect_link()
 	apply()
@@ -62,15 +70,23 @@ func apply() -> void:
 	cam.set_lens(s.v.fov, s.v.warp, s.v.wide, 480 if s.v.ntsc else 576)
 	link.wide(s.v.wide)
 	_fit.ratio = 16.0 / 9.0 if s.v.wide else 4.0 / 3.0
+	flight.tick = _field() / _steps_a_field()
 	flight.rates = Vector3(s.v.centre, s.v.most, s.v.expo)
 	flight.yaw_rates = Vector3(s.v.yaw_centre, s.v.yaw_most, s.v.yaw_expo)
+
+# Seconds, and the steps in it: as many in each, so that they fall alike
+func _field() -> float:
+	return 1001.0 / 60000.0 if s.v.ntsc else 0.02
+
+func _steps_a_field() -> int:
+	return 20 if s.v.ntsc else 24
 
 func new_track(code: String) -> void:
 	code = Track.clean(code)
 	if code.is_empty():
 		code = Track.random_code()
-	s.v.track = code
-	_code.text = code
+	if code != s.v.track:
+		s.put("track", code)
 	track = Track.new(code)
 	if world:
 		world.queue_free()
@@ -96,7 +112,7 @@ func _process(delta: float) -> void:
 	var dt := delta if _shots.is_empty() else 0.02
 	var fields := link.wait_field() if link.is_there() else 0
 	if fields > 0:
-		dt = fields * (1001.0 / 60000.0 if s.v.ntsc else 0.02)
+		dt = fields * _field()
 	dt = minf(dt, 0.1)
 	Engine.max_fps = 0 if fields > 0 or not _shots.is_empty() else 60
 	if not _shots.is_empty() and not link.is_there(): # (only what is kept, and a few before it, is drawn)
@@ -108,6 +124,7 @@ func _process(delta: float) -> void:
 	cam.eye.transform = Transform3D(_seen.att * Basis(Vector3.RIGHT, tilt), _seen.pos + _seen.att * Vector3(0, 0.03, -0.06))
 	cam.spin(flight.motors[1], flight.motors[0] * 1.013, dt)
 	_radio(dt)
+	_menu(dt)
 	_write()
 	_send()
 
@@ -127,9 +144,9 @@ func _fly(dt: float) -> void:
 			again()
 	_since += dt
 	_left += dt
-	var steps := roundi(_left / Flight.DT)
-	_left -= steps * Flight.DT
-	var each := link.sticks_each(steps)
+	var steps := roundi(_left / flight.tick)
+	_left -= steps * flight.tick
+	var each := link.sticks_each(steps, flight.tick)
 	for i in steps:
 		_steps += 1
 		var look := _steps % STEPS_A_HIT == 0
@@ -142,9 +159,9 @@ func _fly(dt: float) -> void:
 		var was := flight.pos
 		flight.step(_stick.x, _stick.y, _stick.z, _stick.w, not _flown or each[5 * i + 4] > 0.0)
 		if look:
-			flight.ground(track.height(flight.pos.x, flight.pos.z), track.up(flight.pos.x, flight.pos.z), STEPS_A_HIT * Flight.DT)
+			flight.ground(track.height(flight.pos.x, flight.pos.z), track.up(flight.pos.x, flight.pos.z), STEPS_A_HIT * flight.tick)
 			_look_out()
-		if not flight.crashed and race.step(was, flight.pos, Flight.DT):
+		if not flight.crashed and race.step(was, flight.pos, flight.tick):
 			world.show_next(race.next)
 			if race.next == 1 and race.lap > 1 and _flown and race.best < s.best.get(track.code, INF):
 				s.best[track.code] = race.best
@@ -154,14 +171,23 @@ func _look_ahead() -> void:
 	_seen.like(flight)
 	if flight.crashed or flight.on_ground:
 		return
-	for i in AHEAD:
+	for i in _steps_a_field() / 2:
 		_seen.step(_stick.x, _stick.y, _stick.z, _stick.w, flight.armed)
 	_seen.pos.y = maxf(_seen.pos.y, track.height(_seen.pos.x, _seen.pos.z) + 0.05)
+
+func _menu(dt: float) -> void:
+	var r := link.sticks()
+	if _flown and flight.armed:
+		if menu.page:
+			menu.close()
+	elif r[16] > 0.0:
+		menu.sticks(Vector4(r[0], r[1], r[2], r[3]), dt)
+	menu.wait(dt)
 
 # Gates, trees and flags
 func _look_out() -> void:
 	_ask.transform = Transform3D(Basis.IDENTITY, flight.pos)
-	_ask.motion = flight.vel * Flight.DT * STEPS_A_HIT
+	_ask.motion = flight.vel * flight.tick * STEPS_A_HIT
 	var space := cam.space()
 	var far := space.cast_motion(_ask)[1]
 	if far < 1.0: # (just into it: further, and it might be nearer to the other side)
@@ -210,15 +236,15 @@ func _write() -> void:
 			o.note = "BEST LAP" if o.good else "+%.2f" % (race.last - race.best)
 		elif not flight.armed:
 			o.says = "THROTTLE DOWN" if r[17] > 0.0 else "DISARMED"
-			o.note = "" if r[17] > 0.0 else "ARM: CHANNEL 5"
+			o.note = "" if r[17] > 0.0 else "ARM: CHANNEL 5\nMENU: THROTTLE MID, YAW LEFT, PITCH UP"
 	else:
 		o.note = "DEMO" if demo else "DEMO: SWITCH ON YOUR RADIO"
 	o.queue_redraw()
-	_status.text = "%s\n%s\n\nSignal %.0f and %.0f dB\n%.0f km/h, %.1f m up\n%s" % [
+	_status.text = "%s.  %s%sSignal %.0f and %.0f dB, %.0f km/h, %.1f m up\nM: menu   R: start again" % [
 		"fpvNOW is there" if link.is_there() else link.problem() if link.problem() else "Waiting for fpvNOW: pick Sim there",
-		"Your radio is heard" if r[16] > 0.0 else "Your radio is not heard" if link.is_there() else "", _db.x, _db.y,
-		flight.vel.length() * 3.6, flight.pos.y - track.height(flight.pos.x, flight.pos.z),
-		"A frame takes %.0f ms" % link.need() if link.is_there() else ""]
+		("Your radio is heard.  " if r[16] > 0.0 else "Your radio is not heard.  ") if link.is_there() else "",
+		"A frame takes %.0f ms.  " % link.need() if link.is_there() else "", _db.x, _db.y,
+		flight.vel.length() * 3.6, flight.pos.y - track.height(flight.pos.x, flight.pos.z)]
 
 func _send() -> void:
 	if not link.is_there() and (_shots.is_empty() or not RenderingServer.render_loop_enabled):
@@ -244,83 +270,26 @@ func _send_drawn() -> void:
 			get_tree().quit()
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if e.is_pressed() and not e.is_echo() and (e as InputEventKey).keycode == KEY_R:
+	if not e.is_pressed() or (not (_flown and flight.armed) and menu.key(e)):
+		return
+	if (e as InputEventKey).keycode == KEY_R and not e.is_echo():
 		again()
 
-# The window: the picture, and beside it what can be set
-func _panel() -> void:
-	var row := HBoxContainer.new()
-	row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(row)
-	_fit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		menu.save()
+
+# The picture, and a line under it. All there is to set is in the picture itself (menu.gd)
+func _window() -> void:
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(box)
+	_fit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var screen := TextureRect.new()
 	screen.texture = cam.get_texture()
 	screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_fit.add_child(screen)
-	row.add_child(_fit)
-	var box := VBoxContainer.new()
-	box.custom_minimum_size.x = 300
-	box.add_theme_constant_override("separation", 6)
-	row.add_child(box)
-
-	var line := func(words: String, c: Control) -> void:
-		var h := HBoxContainer.new()
-		var l := Label.new()
-		l.text = words
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		c.custom_minimum_size.x = 130
-		h.add_child(l)
-		h.add_child(c)
-		box.add_child(h)
-	var number := func(words: String, key: String, low: float, high: float, step: float) -> void:
-		var n := SpinBox.new()
-		n.min_value = low
-		n.max_value = high
-		n.step = step
-		n.value = s.v[key]
-		n.value_changed.connect(func(x: float) -> void:
-			s.v[key] = int(x) if s.v[key] is int else x
-			apply()
-			s.save_file())
-		line.call(words, n)
-	var choice := func(words: String, key: String, names: Array, done: Callable) -> void:
-		var b := OptionButton.new()
-		for n: String in names:
-			b.add_item(n)
-		b.selected = 1 if s.v[key] else 0
-		b.item_selected.connect(func(i: int) -> void:
-			s.v[key] = i == 1
-			done.call()
-			s.save_file())
-		line.call(words, b)
-
-	_code.max_length = 12
-	_code.text_submitted.connect(func(x: String) -> void:
-		_code.release_focus()
-		new_track(x)
-		s.save_file())
-	line.call("Track", _code)
-	var other := Button.new()
-	other.text = "Another track"
-	other.focus_mode = Control.FOCUS_NONE
-	other.pressed.connect(func() -> void:
-		new_track(Track.random_code())
-		s.save_file())
-	box.add_child(other)
-	choice.call("Camera", "wide", ["4:3", "16:9"], apply)
-	choice.call("Video", "ntsc", ["PAL", "NTSC"], func() -> void:
-		connect_link()
-		apply())
-	number.call("Lens, degrees", "fov", 80, 150, 1)
-	number.call("Warp", "warp", 0, 1, 0.05)
-	number.call("Camera angle", "tilt", 0, 60, 1)
-	number.call("Rates: centre", "centre", 10, 500, 5)
-	number.call("Rates: most", "most", 100, 1500, 10)
-	number.call("Rates: expo", "expo", 0, 1, 0.01)
-	number.call("Yaw: centre", "yaw_centre", 10, 500, 5)
-	number.call("Yaw: most", "yaw_most", 100, 1500, 10)
-	number.call("Yaw: expo", "yaw_expo", 0, 1, 0.01)
-	number.call("Reset on channel", "reset_channel", 6, 16, 1)
-	number.call("Signal range", "range", 0.2, 5, 0.1)
+	box.add_child(_fit)
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_status)

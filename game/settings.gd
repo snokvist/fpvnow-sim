@@ -9,6 +9,7 @@ var v := {
 	"centre": 70.0, "most": 670.0, "expo": 0.0, "yaw_centre": 70.0, "yaw_most": 500.0, "yaw_expo": 0.0,
 	"reset_channel": 6, "range": 1.0,
 }
+var once := {} # what the command line has other than the file, for this time: what the file has
 var best := {} # each track's best lap, s (in the file "laps": "best" was of other tracks by the same codes)
 
 func load_file() -> void:
@@ -23,10 +24,18 @@ func load_file() -> void:
 		for k in c.get_section_keys("laps"):
 			best[k] = float(c.get_value("laps", k))
 
+func put(key: String, x: Variant) -> void:
+	v[key] = x
+	once.erase(key)
+
+func put_once(key: String, x: Variant) -> void:
+	once[key] = v[key]
+	v[key] = x
+
 func save_file() -> void:
 	var c := ConfigFile.new()
 	for k: String in v:
-		c.set_value("sim", k, v[k])
+		c.set_value("sim", k, once.get(k, v[k]))
 	for k: String in best:
 		c.set_value("laps", k, best[k])
 	c.save(file)

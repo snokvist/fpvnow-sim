@@ -16,23 +16,34 @@ python3 and curl; `run.sh` gets Godot 4.5.1 by itself. Until your radio is heard
 
 ## Flying
 
-- Acro only. Channel 5 arms, with the throttle down. **Channel 6 puts you back at the start** (another one can be set); after a crash too. So does R in the game's window.
+- Acro only. Channel 5 arms, with the throttle down. **Channel 6 puts you back at the start** (another one can be set); after a crash too. So does R in the game's window (*Start again* in the menu, too).
 - The next gate is **orange**, the one after it yellow. Of two openings on top of each other, the orange one counts. A lap goes from the chequered gate to the chequered gate.
-- **A track is its code:** `K7F2` is the same field, gates and trees on every computer. Type one, or press *Another track*. Your best lap is kept for each.
+- **A track is its code:** `K7F2` is the same field, gates and trees on every computer. Pick one in the menu, or *Another track*. Your best lap is kept for each.
 
-The game's window has the settings: the camera's shape (4:3 or 16:9: fpvNOW follows), PAL or NTSC, the lens and how much it bends, the camera's angle, your rates (as Betaflight's
-*Actual* rates), and how far the video signal reaches.
+## The menu
 
-It also says how long a frame takes. The shorter, the sooner your sticks are seen: each frame is begun as late as can be for the field it is for. NTSC is
-quicker than PAL, by about 4 to 6 ms from the stick to the picture.
+It is in the picture, and your radio moves it. While you are disarmed: **throttle in the middle, yaw left and pitch up** opens it, as Betaflight's. Pitch goes up and
+down, roll goes in and changes what is chosen (hold it to go on), yaw left goes back; arming closes it. (fpvNOW's own menu opens with the throttle low, so the two are not in each
+other's way.) With a keyboard, in the game's window: M, the arrows, Enter, Escape, and a track's code can be typed.
+
+- **Track**: its code, another one, start again, the channel that puts you back.
+- **Camera**: its angle, the lens in degrees, how much it bends, 4:3 or 16:9 (fpvNOW follows).
+- **Rates**: as Betaflight's *Actual* rates.
+- **Video**: PAL or NTSC, and how far the signal reaches.
+
+All of it is kept, with your best laps, in `~/.local/share/godot/app_userdata/fpvNOW Sim/settings.cfg`. What the command line says (`--track CODE --wide --ntsc`) is for that time only.
+
+The game's window has the picture, and under it how long a frame takes. The shorter, the sooner your sticks are seen: each frame is begun as late as can be for the
+field it is for. NTSC is quicker than PAL, by about 4 to 6 ms from the stick to the picture.
 
 ## Inside
 
-- `game/flight.gd`: the quad, 1000 steps a second: four motors, a rate controller with airmode, thrust and drag. A 5 inch on 6S, 680 g.
+- `game/flight.gd`: the quad, 1200 steps a second, 24 for each field of PAL and 20 of NTSC: four motors, a rate controller with airmode, thrust and drag. A 5 inch on 6S, 680 g.
 - `game/main.gd`: a frame for each field of video. The steps since the last one each take the stick of their own moment; the camera shows the quad half a field on.
 - `game/track.gd`: field and course from the code. It throws away what cannot be flown: turns too tight, gates in each other's way.
 - `game/pilot.gd`: flies the racing line by the sticks alone, for the demo and the tests.
 - `game/lens.gdshader`: the lens, and the two propellers in the picture's corners.
+- `game/menu.gd`: the menu, by sticks or keys; `game/osd.gd` writes it.
 - `native/`: fpvNOW's `sim/link.h` for Godot.
 
 `godot --headless --path game --script tests/run.gd` runs the tests.

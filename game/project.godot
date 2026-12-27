@@ -10,7 +10,7 @@ run/max_fps=60
 gdscript/warnings/integer_division=0
 
 [display]
-window/size/viewport_width=1120
+window/size/viewport_width=840
 window/size/viewport_height=700
 window/vsync/vsync_mode=0
 

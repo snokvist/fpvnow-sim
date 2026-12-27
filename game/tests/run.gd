@@ -15,9 +15,13 @@ func _initialize() -> void:
 	_tracks()
 	_pilot()
 	await _world()
+	_menu()
 	await _game()
 	print("ok" if failed == 0 else "%d failed" % failed)
 	quit(1 if failed else 0)
+
+func _ms(x: int) -> int: # in steps
+	return x * Flight.HZ / 1000
 
 func _flight() -> void:
 	var f := Flight.new()
@@ -34,7 +38,7 @@ func _flight() -> void:
 		var g := Flight.new()
 		g.place(Vector3.ZERO, Vector3.FORWARD)
 		g.step(0, 0, -1, 0, true)
-		for k in 300:
+		for k in _ms(300):
 			g.step(0, 0, mid, 0, true)
 		var was := g.vel.y
 		g.step(0, 0, mid, 0, true)
@@ -45,41 +49,41 @@ func _flight() -> void:
 	# full roll to the right: 670 degrees a second soon, little over it, and right is right
 	var most := 0.0
 	var at := 0
-	for i in 400:
+	for i in _ms(400):
 		f.step(1, 0, low, 0, true)
 		most = maxf(most, -f.omega.z)
-		if at == 0 and -f.omega.z > 0.63 * deg_to_rad(670): at = i
+		if at == 0 and -f.omega.z > 0.63 * deg_to_rad(670): at = i * 1000 / Flight.HZ
 	print("roll: 63 %% after %d ms, at most %.0f of 670 deg/s, then %.0f; hover at %.2f" % [at, rad_to_deg(most), rad_to_deg(-f.omega.z), hover])
 	check(at < 80 and most < deg_to_rad(740) and absf(-f.omega.z - deg_to_rad(670)) < 0.4, "roll")
 	for way in [[Vector4(0.2, 0, 0, 0), Vector3.RIGHT], [Vector4(0, 0.2, 0, 0), Vector3.FORWARD]]: # (leaning so it goes there)
 		var g := Flight.new()
 		g.place(Vector3.ZERO, Vector3.FORWARD)
 		g.step(0, 0, -1, 0, true)
-		for k in 700:
+		for k in _ms(700):
 			g.step(way[0].x, way[0].y, 0.2, 0, true)
 		check(g.vel.normalized().dot(way[1]) > 0.25, "it leans the right way %s" % g.vel)
 	var y := Flight.new()
 	y.place(Vector3.ZERO, Vector3.FORWARD)
 	y.step(0, 0, -1, 0, true)
-	for k in 300:
+	for k in _ms(300):
 		y.step(0, 0, 0, 0.5, true)
 	check((-y.att.z).x > 0.1, "yaw right turns right")
 	# whipped left and right at hover throttle it stays about where it is
 	y.place(Vector3.ZERO, Vector3.FORWARD)
 	y.step(0, 0, -1, 0, true)
-	for k in 2400:
-		y.step(0, 0, low, 1.0 if k / 300 % 2 else -1.0, true)
+	for k in _ms(2400):
+		y.step(0, 0, low, 1.0 if k / _ms(300) % 2 else -1.0, true)
 	check(absf(y.pos.y) < 5.0, "turning, it climbs %.1f m" % y.pos.y)
 	# a stick to the side does not tip it over where it stands
 	y.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
-	for k in 1000:
+	for k in _ms(1000):
 		y.step(1, 1, -1, 0, true)
-		y.ground(0, Vector3.UP, Flight.DT)
+		y.ground(0, Vector3.UP, 1.0 / Flight.HZ)
 	check(y.armed and y.att.y.y > 0.99, "it stands, whatever the sticks")
 	# armed again in the air, it can be turned before the throttle is up
 	y.place(Vector3(0, 100, 0), Vector3.FORWARD)
 	y.on_ground = false
-	for k in 300:
+	for k in _ms(300):
 		y.step(1, 0, -1, 0, true)
 	check(-y.omega.z > 8.0, "armed in the air, it turns")
 	# what the camera shows is what comes, if the sticks stay
@@ -95,35 +99,35 @@ func _flight() -> void:
 	v.step(0, 0, -1, 0, true)
 	var hundred := 0.0
 	v.att = Basis(Vector3.RIGHT, deg_to_rad(-79))
-	for k in 6000:
+	for k in _ms(6000):
 		v.step(0, 0, 1, 0, true)
-		if hundred == 0.0 and v.vel.length() > 27.8: hundred = k / 1000.0
+		if hundred == 0.0 and v.vel.length() > 27.8: hundred = float(k) / Flight.HZ
 	print("100 km/h after %.2f s, top speed %.0f km/h" % [hundred, v.vel.length() * 3.6])
 	check(v.vel.length() > 35 and v.vel.length() < 55 and hundred < 1.0, "top speed")
 	# it stands on the ground, falls hard, and is over
 	var s := Flight.new()
 	s.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
-	for k in 3000:
+	for k in _ms(3000):
 		s.step(0, 0, -1, 0, true)
-		s.ground(0, Vector3.UP, Flight.DT)
+		s.ground(0, Vector3.UP, 1.0 / Flight.HZ)
 	check(s.on_ground and not s.crashed and s.vel.length() < 0.05 and s.att.y.y > 0.99, "it stands %s %s" % [s.pos, s.vel])
 	s.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
-	for k in 10000:
+	for k in _ms(10000):
 		s.step(0, 0, -1, 0, false)
 		if k % 4 == 0:
-			s.ground(-0.3 * s.pos.x, Vector3(0.3, 1, 0).normalized(), 0.004)
+			s.ground(-0.3 * s.pos.x, Vector3(0.3, 1, 0).normalized(), 4.0 / Flight.HZ)
 	check(s.pos.length() < 0.3 and not s.crashed, "... on a slope too %s" % s.pos)
 	s.place(Vector3(0, 1, 0), Vector3.FORWARD)
 	s.att = Basis(Vector3.FORWARD, PI)
 	s.vel = Vector3(0, -5, -16)
-	for k in 300:
+	for k in _ms(300):
 		s.step(0, 0, -1, 0, false)
-		s.ground(0, Vector3.UP, Flight.DT)
+		s.ground(0, Vector3.UP, 1.0 / Flight.HZ)
 	check(s.crashed, "upside down into the ground breaks it")
 	s.place(Vector3(0, 8, 0), Vector3.FORWARD)
-	for k in 3000:
+	for k in _ms(3000):
 		s.step(0, 0, -1, 0, false)
-		s.ground(0, Vector3.UP, Flight.DT)
+		s.ground(0, Vector3.UP, 1.0 / Flight.HZ)
 	check(s.crashed and not s.armed, "a fall of 8 m breaks it")
 
 func _race() -> void:
@@ -225,6 +229,77 @@ func _world() -> void:
 	f.hit(f.pos + Vector3(0, 0, -0.14), Vector3.BACK)
 	check(f.crashed, "a fast one breaks it")
 
+# The menu, by the sticks as they come: 50 looks a second
+func _menu() -> void:
+	var s := Settings.new()
+	s.file = "user://test_menu.cfg"
+	DirAccess.remove_absolute(s.file)
+	s.put_once("ntsc", true)
+	var m := Menu.new(s)
+	var said := []
+	m.changed.connect(func(k: String) -> void: said.append(k))
+	m.picked.connect(func(c: String) -> void: said.append("track " + c))
+	const UP := Vector4(0, 1, 0, 0)
+	const DOWN := Vector4(0, -1, 0, 0)
+	const RIGHT := Vector4(1, 0, 0, 0)
+	const LEFT := Vector4(-1, 0, 0, 0)
+	const BACK := Vector4(0, 0, 0, -1)
+	var hold := func(v: Vector4, times := 5) -> void:
+		for i in times:
+			m.sticks(v, 0.02)
+			m.wait(0.02)
+		for i in 3:
+			m.sticks(Vector4.ZERO, 0.02)
+	hold.call(Vector4(0, 1, -1, -1), 60)
+	hold.call(UP, 60)
+	check(m.page.is_empty(), "it opens by nothing else (the throttle low: fpvNOW's own)")
+	for i in 40:
+		m.sticks(Vector4(0, 1, 0, -1), 0.02)
+	check(m.page == "MENU" and m.row == 0, "it opens, and stays there while the sticks do")
+	hold.call(Vector4.ZERO)
+	hold.call(DOWN)
+	hold.call(RIGHT)
+	check(m.page == "CAMERA" and m.row == 0, "into a page")
+	hold.call(RIGHT)
+	check(s.v.tilt == 26.0 and said == ["tilt"], "a step")
+	hold.call(LEFT, 150)
+	check(s.v.tilt == 0.0, "held: to its end")
+	hold.call(Vector4.ZERO, 60)
+	var kept := Settings.new()
+	kept.file = s.file
+	kept.load_file()
+	check(kept.v.tilt == 0.0 and not kept.v.ntsc and s.v.ntsc, "kept, a second later; not what was for once")
+	hold.call(UP)
+	check(m.row == 4, "round, to the last one")
+	hold.call(RIGHT)
+	check(m.page == "MENU" and m.row == 1, "back, to where it was")
+	hold.call(DOWN)
+	hold.call(DOWN)
+	hold.call(RIGHT)
+	said.clear()
+	hold.call(RIGHT, 100)
+	check(not s.v.ntsc and said == ["ntsc"], "held, PAL or NTSC is turned once")
+	hold.call(BACK)
+	m.row = 0
+	hold.call(RIGHT)
+	hold.call(RIGHT)
+	check(m.at == 0 and m.lines()[0][1] == "[K]7F2", "a code, letter by letter: %s" % m.lines()[0][1])
+	hold.call(UP)
+	for i in 4:
+		hold.call(RIGHT)
+	hold.call(DOWN)
+	hold.call(DOWN)
+	check(m.lines()[0][1] == "L7F2[8]", "... %s" % m.lines()[0][1])
+	said.clear()
+	hold.call(BACK)
+	check(said == ["track L7F28"] and m.at < 0 and m.page == "TRACK", "a track by its code %s" % [said])
+	hold.call(BACK)
+	hold.call(BACK)
+	check(m.page.is_empty(), "closed")
+	for k: Array in Menu.PAGES.values():
+		for r: Array in k:
+			check(r.size() < 4 or s.v.has(r[1]), "a setting: %s" % [r])
+
 # The whole of it, without fpvNOW: by _fly alone
 func _game() -> void:
 	var m: Control = load("res://main.tscn").instantiate()
@@ -279,14 +354,14 @@ func _pilot() -> void:
 		f.step(0, 0, -1, 0, true)
 		var s := Vector4.ZERO
 		var k := 0
-		while k < 90000 and r.lap < 2 and not f.crashed:
+		while k < _ms(90000) and r.lap < 2 and not f.crashed:
 			if k % 4 == 0:
 				s = p.sticks(f, t)
 			var was := f.pos
 			f.step(s.x, s.y, s.z, s.w, true)
 			if k % 4 == 0:
-				f.ground(t.height(f.pos.x, f.pos.z), t.up(f.pos.x, f.pos.z), 0.004)
-			r.step(was, f.pos, 0.001)
+				f.ground(t.height(f.pos.x, f.pos.z), t.up(f.pos.x, f.pos.z), 4 * f.tick)
+			r.step(was, f.pos, f.tick)
 			k += 1
 		print("pilot on %s: %d gates, lap %s" % [code, t.gates.size(), Race.clock(r.last)])
-		check(r.lap == 2 and not f.crashed, "the pilot's lap on %s: at gate %d after %d ms, %s crashed %s" % [code, r.next, k, f.pos, f.crashed])
+		check(r.lap == 2 and not f.crashed, "the pilot's lap on %s: at gate %d after %d steps, %s crashed %s" % [code, r.next, k, f.pos, f.crashed])

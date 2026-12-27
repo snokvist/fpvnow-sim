@@ -62,15 +62,15 @@ public:
   bool is_there() const { return _link && _link->connected(); }
   String problem() const { return _link ? String::utf8(_link->problem().c_str()) : String(); }
   double need() const { return _need; } // ms, what a frame takes: the longest of late
-  // The sticks of each of the n steps of 1 ms since the last call, as they were at its own time, in steady_clock's: roll, pitch, throttle, yaw, armed
-  PackedFloat32Array sticks_each(int n) {
+  // The sticks of each of the n steps, of `length` s each, since the last call, as they were at its own time, in steady_clock's: roll, pitch, throttle, yaw, armed
+  PackedFloat32Array sticks_each(int n, double length) {
     PackedFloat32Array a;
     a.resize(5 * n);
     if (!n)
       return a;
     const double now = Ms(Clock::now().time_since_epoch()).count() / 1e3;
-    if (now - _till > 2e-3 * n) // (it stood still: the last of them)
-      _till = now - 1e-3 * n;
+    if (now - _till > 2 * length * n) // (it stood still: the last of them)
+      _till = now - length * n;
     for (int i = 0; i < n; i++) {
       const sim::Sticks s = _link ? _link->sticks(_till + (now - _till) * (i + 1) / n) : sim::Sticks{};
       for (int c = 0; c < 4; c++)
@@ -101,7 +101,7 @@ protected:
     ClassDB::bind_method(D_METHOD("is_there"), &FpvLink::is_there);
     ClassDB::bind_method(D_METHOD("problem"), &FpvLink::problem);
     ClassDB::bind_method(D_METHOD("need"), &FpvLink::need);
-    ClassDB::bind_method(D_METHOD("sticks_each", "n"), &FpvLink::sticks_each);
+    ClassDB::bind_method(D_METHOD("sticks_each", "n", "length"), &FpvLink::sticks_each);
     ClassDB::bind_method(D_METHOD("sticks"), &FpvLink::sticks);
   }
 
