@@ -31,6 +31,7 @@ other's way.) With a keyboard, in the game's window: M, the arrows, Enter, Escap
 - **Track**: its code, another one, start again, the channel that puts you back.
 - **Camera**: its angle, the lens in degrees, how much it bends, 4:3 or 16:9 (fpvNOW follows).
 - **Rates**: as Betaflight's *Actual* rates.
+- **Flight**: how much it shakes in its own prop wash, as when you catch a fall; 0 is none.
 - **Video**: NTSC (as it comes) or PAL, and how far the signal reaches: more than 1 for a cleaner picture, less for a worse one.
 - **Sound**: how loud; 0 is off.
 
@@ -41,7 +42,7 @@ field it is for. NTSC is quicker than PAL, by about 4 to 6 ms from the stick to 
 
 ## Inside
 
-- `game/flight.gd`: the quad, 1200 steps a second, 24 for each field of PAL and 20 of NTSC: four motors, a rate controller with airmode, thrust and drag. A 5 inch on 6S, 680 g.
+- `game/flight.gd`: the quad, 1200 steps a second, 24 for each field of PAL and 20 of NTSC: four motors, a rate controller with airmode, thrust, drag and prop wash. A 5 inch on 6S, 680 g.
 - `game/main.gd`: a frame for each field of video. The steps since the last one each take the stick of their own moment; the camera shows the quad half a field on.
 - `game/track.gd`: field and course from the code. It throws away what cannot be flown: turns too tight, gates in each other's way.
 - `game/pilot.gd`: flies the racing line by the sticks alone, for the demo and the tests.

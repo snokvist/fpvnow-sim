@@ -79,6 +79,7 @@ func apply() -> void:
 	flight.tick = _field() / _steps_a_field()
 	flight.rates = Vector3(s.v.centre, s.v.most, s.v.expo)
 	flight.yaw_rates = Vector3(s.v.yaw_centre, s.v.yaw_most, s.v.yaw_expo)
+	flight.wash = s.v.wash
 
 # Seconds, and the steps in it: as many in each, so that they fall alike
 func _field() -> float:

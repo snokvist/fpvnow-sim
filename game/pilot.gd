@@ -61,5 +61,5 @@ func sticks(f: Flight, t: Track) -> Vector4:
 	var off := f.att.inverse() * f.att.y.cross(up) # (the turn that brings its up there, body)
 	var look := f.att.inverse() * way
 	var yaw := atan2(-look.x, -look.z)
-	var thr := maxf(0.0, (want + drag).dot(f.att.y)) * Flight.MASS / (4 * Flight.THRUST * clampf(1.0 - (f.att.inverse() * f.vel).y / Flight.PITCH_SPEED, 0.3, 1.0))
-	return Vector4(_stick(-off.z * 9.0, f.rates), _stick(-off.x * 9.0, f.rates), clampf((sqrt(thr) - Flight.IDLE) / (1 - Flight.IDLE), 0, 1) * 2 - 1, _stick(-yaw * 4.0, f.yaw_rates))
+	var speed := Flight.speed_for(maxf(0.0, (want + drag).dot(f.att.y)) * Flight.MASS / (4 * Flight.THRUST), maxf(0.0, f.att.y.dot(f.vel) / Flight.PITCH_SPEED))
+	return Vector4(_stick(-off.z * 9.0, f.rates), _stick(-off.x * 9.0, f.rates), clampf((speed - Flight.IDLE) / (1 - Flight.IDLE), 0, 1) * 2 - 1, _stick(-yaw * 4.0, f.yaw_rates))

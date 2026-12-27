@@ -55,7 +55,23 @@ func _flight() -> void:
 		most = maxf(most, -f.omega.z)
 		if at == 0 and -f.omega.z > 0.63 * deg_to_rad(670): at = i * 1000 / Flight.HZ
 	print("roll: 63 %% after %d ms, at most %.0f of 670 deg/s, then %.0f; hover at %.2f" % [at, rad_to_deg(most), rad_to_deg(-f.omega.z), hover])
-	check(at < 80 and most < deg_to_rad(740) and absf(-f.omega.z - deg_to_rad(670)) < 0.4, "roll")
+	check(at < 40 and most < deg_to_rad(710) and absf(-f.omega.z - deg_to_rad(670)) < 0.05, "roll")
+	most = 0.0
+	for i in _ms(300):
+		f.step(0, 0, low, 0, true)
+		most = maxf(most, f.omega.z)
+		if i == _ms(70): check(absf(f.omega.z) < deg_to_rad(40), "let go, it stops: %.0f deg/s" % rad_to_deg(f.omega.z))
+	check(most < deg_to_rad(40), "... and hardly swings back: %.0f deg/s" % rad_to_deg(most))
+	_wash(low)
+	# a propeller pulls less in fast air, the more so the slower it turns; and the other way round gives its speed back
+	for through in [-0.5, 0.0, 0.2, 0.5, 0.9]:
+		var was := -1.0
+		for k in range(0, 21):
+			var p := Flight.pull(k / 20.0, through)
+			check(p > was or k == 0, "faster pulls more, %.2f in %.1f" % [k / 20.0, through])
+			check(absf(Flight.speed_for(p, through) - k / 20.0) < 1e-6, "the speed for a pull, %.2f in %.1f" % [k / 20.0, through])
+			was = p
+	check(Flight.pull(0.5, 0.25) < 0.6 * Flight.pull(0.5, 0.0) and is_equal_approx(Flight.pull(1.0, 0.25), 0.75), "half speed loses more than full speed")
 	for way in [[Vector4(0.2, 0, 0, 0), Vector3.RIGHT], [Vector4(0, 0.2, 0, 0), Vector3.FORWARD]]: # (leaning so it goes there)
 		var g := Flight.new()
 		g.place(Vector3.ZERO, Vector3.FORWARD)
@@ -101,6 +117,11 @@ func _flight() -> void:
 		z.step(1, 0, -1, 0, true)
 		y.step(1, 0, -1, 0, true)
 	check(z.pos == y.pos and z.att == y.att and z.motors == y.motors, "the same from there on")
+	for way in [z, y]:
+		way.vel = way.att.y * -8.0
+		for k in 40:
+			way.step(0, 0, 0, 0, true)
+	check(z.att == y.att, "... prop wash too")
 	# straight up at full throttle; level at full throttle
 	var v := Flight.new()
 	v.place(Vector3.ZERO, Vector3.FORWARD)
@@ -151,6 +172,28 @@ func _flight() -> void:
 		s.step(0, 0, -1, 0, false)
 		s.ground(0, Vector3.UP, 1.0 / Flight.HZ)
 	check(s.crashed and not s.armed, "a fall of 8 m breaks it")
+
+# In its own wake it shakes: caught in a fall, but not in a hover, a climb, a slow landing, with the throttle down, or switched off
+func _wash(hover: float) -> void:
+	var shaken := func(down: float, thr: float, aside: float, wash: float) -> float: # deg/s, on average
+		var f := Flight.new()
+		f.place(Vector3(0, 100, 0), Vector3.FORWARD)
+		f.on_ground = false
+		f.wash = wash
+		f.step(0, 0, -1, 0, true)
+		f.vel = Vector3(aside, -down, 0)
+		var sum := 0.0
+		for k in _ms(400):
+			f.step(0, 0, thr, 0, true)
+			sum += f.omega.length_squared()
+		return rad_to_deg(sqrt(sum / _ms(400)))
+	var caught: float = shaken.call(15.0, 0.6, 0.0, 1.0)
+	print("prop wash, caught in a fall: %.0f deg/s; half of it %.0f; flying on to the side %.0f" % [caught, shaken.call(15.0, 0.6, 0.0, 0.5), shaken.call(15.0, 0.6, 20.0, 1.0)])
+	check(caught > 25 and caught < 90, "prop wash")
+	check(shaken.call(15.0, 0.6, 20.0, 1.0) < 0.6 * caught, "out of its wake it shakes less")
+	check(shaken.call(15.0, 0.6, 0.0, 0.0) < 0.1, "no prop wash")
+	for calm in [[0.0, hover], [1.0, hover], [-5.0, 0.3], [20.0, -1.0]]:
+		check(shaken.call(calm[0], calm[1], 0.0, 1.0) < 3.0, "calm: down %s m/s, throttle %.1f: %.1f" % [calm[0], calm[1], shaken.call(calm[0], calm[1], 0.0, 1.0)])
 
 func _race() -> void:
 	var t := Track.new("K7F2")
@@ -317,8 +360,8 @@ func _menu() -> void:
 	check(m.row == 4, "round, to the last one")
 	hold.call(RIGHT)
 	check(m.page == "MENU" and m.row == 1, "back, to where it was")
-	hold.call(DOWN)
-	hold.call(DOWN)
+	for i in 3:
+		hold.call(DOWN)
 	hold.call(RIGHT)
 	said.clear()
 	hold.call(RIGHT, 100)
