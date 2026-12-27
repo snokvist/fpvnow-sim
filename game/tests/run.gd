@@ -104,6 +104,15 @@ func _flight() -> void:
 		y.step(1, 1, -1, 0, true)
 		y.ground(0, Vector3.UP, 1.0 / Flight.HZ)
 	check(y.armed and y.att.y.y > 0.99, "it stands, whatever the sticks")
+	# ... and after a flight, landed and still armed, a short push does not either
+	y.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
+	y.step(0, 0, -1, 0, true)
+	y._flying = true
+	for k in _ms(1500):
+		y.step(1.0 if k < _ms(200) else 0.0, 0, -1, 0, true)
+		if k % 4 == 0:
+			y.ground(0, Vector3.UP, 4.0 / Flight.HZ)
+	check(not y.crashed and y.att.y.y > 0.99, "landed, a push of the stick: it stands again")
 	# armed again in the air, it can be turned before the throttle is up
 	y.place(Vector3(0, 100, 0), Vector3.FORWARD)
 	y.on_ground = false

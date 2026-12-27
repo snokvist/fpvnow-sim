@@ -189,7 +189,7 @@ func ground(height: float, up: Vector3, dt: float) -> void:
 		omega = Vector3.ZERO.lerp(omega, exp(-dt * 15.0))
 	elif over > 0.0: # (its feet turn it level)
 		var level := att.inverse() * att.y.cross(up)
-		omega += (level * 60.0 - omega * 0.5) * 5.0 * dt
+		omega += (level * 120.0 - omega * 0.5) * 5.0 * dt
 	else:
 		omega -= omega * 2.0 * dt
 
