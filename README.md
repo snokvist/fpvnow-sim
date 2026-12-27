@@ -14,6 +14,8 @@ python3 and curl; `run.sh` gets Godot 4.5.1 by itself. Until your radio is heard
 
 **Take the battery out of your real quad first:** bound to the same radio, it arms with this one.
 
+Where the game is installed beside fpvNOW (its folder `game/`, made by `release/build.sh`), Sim starts it by itself, without a window of its own.
+
 ## Flying
 
 - Acro only. Channel 5 arms, with the throttle down. **Channel 6 puts you back at the start** (another one can be set); after a crash too. So does R in the game's window (*Start again* in the menu, too).

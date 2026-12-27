@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # The game: one frame for each field of video. fpvNOW has the radio and shows the picture; this window has it small.
-#   godot --path game -- [--track CODE] [--wide] [--pal | --ntsc] [--demo] [--shots FILE.png SECONDS,..]
+#   godot --path game -- [--track CODE] [--wide] [--pal | --ntsc] [--demo] [--shots FILE.png SECONDS,..] [--by-fpvnow]
 extends Control
 
 const STEPS_A_HIT := 4 # (steps from one look for things in the way to the next)
@@ -44,6 +44,8 @@ func _ready() -> void:
 			"--ntsc": s.put_once("ntsc", true)
 			"--pal": s.put_once("ntsc", false)
 			"--demo": demo = true
+			"--by-fpvnow" when DisplayServer.get_name() == "X11": # (fpvNOW started it, and shows the picture: no window beside it, to take the keys)
+				FpvLink.withdraw(DisplayServer.window_get_native_handle(DisplayServer.DISPLAY_HANDLE), DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE))
 			"--shots" when i + 2 < a.size():
 				_shot_file = a[i + 1]
 				for x in a[i + 2].split(","):

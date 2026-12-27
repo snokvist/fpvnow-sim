@@ -5,6 +5,8 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 
+#include <dlfcn.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -70,6 +72,16 @@ public:
     _field = _link->fields();
     return static_cast<int64_t>(_field - was);
   }
+  // An X11 window off the screen, as if it were not there: it still draws. (Godot cannot hide its first one, and minimised it draws nothing)
+  static void withdraw(int64_t display, int64_t window) {
+    void *x = display && window ? dlopen("libX11.so.6", RTLD_NOW) : nullptr;
+    if (!x)
+      return;
+    const auto call = reinterpret_cast<int (*)(void *, unsigned long, int)>(dlsym(x, "XWithdrawWindow"));
+    const auto flush = reinterpret_cast<int (*)(void *)>(dlsym(x, "XFlush"));
+    if (call && flush)
+      call(reinterpret_cast<void *>(display), static_cast<unsigned long>(window), 0), flush(reinterpret_cast<void *>(display));
+  }
   bool is_there() const { return _link && _link->connected(); }
   String problem() const { return _link ? String::utf8(_link->problem().c_str()) : String(); }
   double need() const { return _need; } // ms, what a frame takes: the longest of late
@@ -109,6 +121,7 @@ protected:
     ClassDB::bind_method(D_METHOD("air", "straight", "thrown", "speed"), &FpvLink::air);
     ClassDB::bind_method(D_METHOD("wide", "on"), &FpvLink::wide);
     ClassDB::bind_method(D_METHOD("wait_field"), &FpvLink::wait_field);
+    ClassDB::bind_static_method("FpvLink", D_METHOD("withdraw", "display", "window"), &FpvLink::withdraw);
     ClassDB::bind_method(D_METHOD("is_there"), &FpvLink::is_there);
     ClassDB::bind_method(D_METHOD("problem"), &FpvLink::problem);
     ClassDB::bind_method(D_METHOD("need"), &FpvLink::need);

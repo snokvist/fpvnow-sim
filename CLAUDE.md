@@ -9,6 +9,8 @@ quad's and hands back the sticks of an ExpressLRS receiver on UART. README.md: h
 - Tests: `$GODOT --headless --path game --script tests/run.gd` prints `ok` (20 s). The `custom_samplers` error with `--headless` is harmless.
 - After a new `class_name`: `$GODOT --headless --path game --import`. After a change in `native/` or `external/fpvnow`: `cmake --build build`.
 - Pictures without fpvNOW: `./run.sh --demo --shots /tmp/x.png 1,5` writes x-1.png and x-5.png, and ends.
+- `release/build.sh [DIR]`: the game without the editor, for `game/` beside an installed fpvNOW, which starts it with Sim (`--by-fpvnow`: no window). For its
+  package: `GAME=DIR release/build.sh VERSION` there. Needs the build folder that script makes.
 - fpvNOW: `build/fpvnow --sim` in its own repository. Without a radio: `tools/fake_radio.py`.
 
 ## How it hangs together
