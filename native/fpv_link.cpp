@@ -62,6 +62,24 @@ public:
   bool is_there() const { return _link && _link->connected(); }
   String problem() const { return _link ? String::utf8(_link->problem().c_str()) : String(); }
   double need() const { return _need; } // ms, what a frame takes: the longest of late
+  // The sticks of each of the n steps of 1 ms since the last call, as they were at its own time, in steady_clock's: roll, pitch, throttle, yaw, armed
+  PackedFloat32Array sticks_each(int n) {
+    PackedFloat32Array a;
+    a.resize(5 * n);
+    if (!n)
+      return a;
+    const double now = Ms(Clock::now().time_since_epoch()).count() / 1e3;
+    if (now - _till > 2e-3 * n) // (it stood still: the last of them)
+      _till = now - 1e-3 * n;
+    for (int i = 0; i < n; i++) {
+      const sim::Sticks s = _link ? _link->sticks(_till + (now - _till) * (i + 1) / n) : sim::Sticks{};
+      for (int c = 0; c < 4; c++)
+        a[5 * i + c] = s.ch[static_cast<size_t>(c)];
+      a[5 * i + 4] = s.armed;
+    }
+    _till = now;
+    return a;
+  }
   // 16 channels from -1 to 1, then 1 when the radio is heard and 1 when it is armed
   PackedFloat32Array sticks() const {
     PackedFloat32Array a;
@@ -83,6 +101,7 @@ protected:
     ClassDB::bind_method(D_METHOD("is_there"), &FpvLink::is_there);
     ClassDB::bind_method(D_METHOD("problem"), &FpvLink::problem);
     ClassDB::bind_method(D_METHOD("need"), &FpvLink::need);
+    ClassDB::bind_method(D_METHOD("sticks_each", "n"), &FpvLink::sticks_each);
     ClassDB::bind_method(D_METHOD("sticks"), &FpvLink::sticks);
   }
 
@@ -91,6 +110,7 @@ private:
   uint64_t _field = 0;
   double _length = 20, _need = 20; // ms: a field, a frame
   Clock::time_point _began;
+  double _till = 0; // s: sticks_each's
 };
 
 extern "C" GDExtensionBool GDE_EXPORT fpvnow_link_init(GDExtensionInterfaceGetProcAddress get, GDExtensionClassLibraryPtr library, GDExtensionInitialization *init) {

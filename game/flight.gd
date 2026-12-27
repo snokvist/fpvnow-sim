@@ -52,6 +52,20 @@ func place(at: Vector3, ahead: Vector3) -> void:
 	_wait_low = true
 	_flying = false
 
+func like(f: Flight) -> void:
+	pos = f.pos
+	vel = f.vel
+	att = f.att
+	omega = f.omega
+	for i in 4:
+		motors[i] = f.motors[i]
+	crashed = f.crashed
+	on_ground = f.on_ground
+	rates = f.rates
+	yaw_rates = f.yaw_rates
+	_wait_low = f._wait_low
+	_flying = f._flying
+
 # One millisecond. The sticks from -1 to 1 as a radio has them: right, ahead, up, right
 func step(roll: float, pitch: float, thr: float, yaw: float, arm: bool) -> void:
 	throttle = clampf((thr + 1.0) / 2.0, 0.0, 1.0)
@@ -60,7 +74,7 @@ func step(roll: float, pitch: float, thr: float, yaw: float, arm: bool) -> void:
 	elif throttle < 0.05:
 		_wait_low = false
 	armed = arm and not _wait_low and not crashed
-	_flying = armed and (_flying or throttle > 0.2)
+	_flying = armed and (_flying or throttle > 0.2 or not on_ground)
 	var target := Vector3(-rate_of(pitch, rates), -rate_of(yaw, yaw_rates), -rate_of(roll, rates)) if _flying else Vector3.ZERO
 	# the mixer: what each axis needs, then all four into what a motor can do (airmode: turning goes before thrust)
 	var a := (target - omega) * GAIN

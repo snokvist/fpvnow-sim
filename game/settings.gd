@@ -9,7 +9,7 @@ var v := {
 	"centre": 70.0, "most": 670.0, "expo": 0.0, "yaw_centre": 70.0, "yaw_most": 500.0, "yaw_expo": 0.0,
 	"reset_channel": 6, "range": 1.0,
 }
-var best := {} # each track's best lap, s
+var best := {} # each track's best lap, s (in the file "laps": "best" was of other tracks by the same codes)
 
 func load_file() -> void:
 	var c := ConfigFile.new()
@@ -19,14 +19,14 @@ func load_file() -> void:
 		var x: Variant = c.get_value("sim", k, v[k])
 		if typeof(x) == typeof(v[k]):
 			v[k] = x
-	if c.has_section("best"):
-		for k in c.get_section_keys("best"):
-			best[k] = float(c.get_value("best", k))
+	if c.has_section("laps"):
+		for k in c.get_section_keys("laps"):
+			best[k] = float(c.get_value("laps", k))
 
 func save_file() -> void:
 	var c := ConfigFile.new()
 	for k: String in v:
 		c.set_value("sim", k, v[k])
 	for k: String in best:
-		c.set_value("best", k, best[k])
+		c.set_value("laps", k, best[k])
 	c.save(file)

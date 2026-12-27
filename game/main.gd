@@ -4,6 +4,7 @@
 extends Control
 
 const STEPS_A_HIT := 4 # (steps of 1 ms from one look for things in the way to the next)
+const AHEAD := 10      # steps: half a field (see _seen)
 
 var s := Settings.new()
 var link := FpvLink.new()
@@ -23,6 +24,8 @@ var _since := 0.0        # ... it was put at the start
 var _left := 0.0         # of the time, not yet flown: under a step
 var _steps := 0
 var _sending := false
+var _stick := Vector4(0, 0, -1, 0) # in the last step
+var _seen := Flight.new() # what the camera shows: a little later than `flight`, by the newest stick. Each step has the stick of its own time, half a field old in the middle: that is made good so
 var _fit := AspectRatioContainer.new()
 var _shots: Array[float] = []
 var _shot_file := ""
@@ -83,6 +86,7 @@ func new_race() -> void:
 func again() -> void:
 	_since = 0.0
 	flight.place(track.start, track.start_dir)
+	_stick = Vector4(0, 0, -1, 0)
 	race.again()
 	world.show_next(0)
 	pilot = Pilot.new(track)
@@ -100,7 +104,8 @@ func _process(delta: float) -> void:
 	_fly(dt)
 	_t += dt
 	var tilt := deg_to_rad(s.v.tilt)
-	cam.eye.transform = Transform3D(flight.att * Basis(Vector3.RIGHT, tilt), flight.pos + flight.att * Vector3(0, 0.03, -0.06))
+	_look_ahead()
+	cam.eye.transform = Transform3D(_seen.att * Basis(Vector3.RIGHT, tilt), _seen.pos + _seen.att * Vector3(0, 0.03, -0.06))
 	cam.spin(flight.motors[1], flight.motors[0] * 1.013, dt)
 	_radio(dt)
 	_write()
@@ -112,30 +117,30 @@ func _fly(dt: float) -> void:
 	if heard and not _flown and not demo:
 		_flown = true
 		new_race() # (the demo's laps are not yours)
-	var stick := Vector4(r[0], r[1], r[2], r[3])
-	var arm := _flown and heard and r[17] > 0.0
 	if _flown and heard:
 		var now := r[int(s.v.reset_channel) - 1] > 0.3
 		if now and not _was_reset:
 			again()
 		_was_reset = now
 	if not _flown:
-		arm = true
 		if flight.crashed or (_since > 5.0 and flight.on_ground and flight.vel.length() < 0.1 and flight.armed):
 			again()
 	_since += dt
 	_left += dt
 	var steps := roundi(_left / Flight.DT)
 	_left -= steps * Flight.DT
+	var each := link.sticks_each(steps)
 	for i in steps:
 		_steps += 1
 		var look := _steps % STEPS_A_HIT == 0
-		if not _flown and look:
-			stick = pilot.sticks(flight, track)
+		if _flown:
+			_stick = Vector4(each[5 * i], each[5 * i + 1], each[5 * i + 2], each[5 * i + 3])
+		elif look:
+			_stick = pilot.sticks(flight, track)
 			if not flight.armed:
-				stick.z = -1.0
+				_stick.z = -1.0
 		var was := flight.pos
-		flight.step(stick.x, stick.y, stick.z, stick.w, arm)
+		flight.step(_stick.x, _stick.y, _stick.z, _stick.w, not _flown or each[5 * i + 4] > 0.0)
 		if look:
 			flight.ground(track.height(flight.pos.x, flight.pos.z), track.up(flight.pos.x, flight.pos.z), STEPS_A_HIT * Flight.DT)
 			_look_out()
@@ -144,6 +149,14 @@ func _fly(dt: float) -> void:
 			if race.next == 1 and race.lap > 1 and _flown and race.best < s.best.get(track.code, INF):
 				s.best[track.code] = race.best
 				s.save_file()
+
+func _look_ahead() -> void:
+	_seen.like(flight)
+	if flight.crashed or flight.on_ground:
+		return
+	for i in AHEAD:
+		_seen.step(_stick.x, _stick.y, _stick.z, _stick.w, flight.armed)
+	_seen.pos.y = maxf(_seen.pos.y, track.height(_seen.pos.x, _seen.pos.z) + 0.05)
 
 # Gates, trees and flags
 func _look_out() -> void:
@@ -212,8 +225,9 @@ func _send() -> void:
 		return
 	if not _sending:
 		_send_drawn()
-	if not DisplayServer.window_can_draw(): # (minimised, or behind others: Godot draws nothing by itself)
-		RenderingServer.force_draw(false)
+	if not DisplayServer.window_can_draw(): # (minimised, or behind others: Godot draws nothing by itself; and then this frame, not the last one)
+		cam.eye.force_update_transform()
+		RenderingServer.force_draw.call_deferred(false)
 
 func _send_drawn() -> void:
 	_sending = true

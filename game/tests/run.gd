@@ -76,6 +76,19 @@ func _flight() -> void:
 		y.step(1, 1, -1, 0, true)
 		y.ground(0, Vector3.UP, Flight.DT)
 	check(y.armed and y.att.y.y > 0.99, "it stands, whatever the sticks")
+	# armed again in the air, it can be turned before the throttle is up
+	y.place(Vector3(0, 100, 0), Vector3.FORWARD)
+	y.on_ground = false
+	for k in 300:
+		y.step(1, 0, -1, 0, true)
+	check(-y.omega.z > 8.0, "armed in the air, it turns")
+	# what the camera shows is what comes, if the sticks stay
+	var z := Flight.new()
+	z.like(y)
+	for k in 10:
+		z.step(1, 0, -1, 0, true)
+		y.step(1, 0, -1, 0, true)
+	check(z.pos == y.pos and z.att == y.att and z.motors == y.motors, "the same from there on")
 	# straight up at full throttle; level at full throttle
 	var v := Flight.new()
 	v.place(Vector3.ZERO, Vector3.FORWARD)

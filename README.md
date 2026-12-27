@@ -29,6 +29,7 @@ quicker than PAL, by about 4 to 6 ms from the stick to the picture.
 ## Inside
 
 - `game/flight.gd`: the quad, 1000 steps a second: four motors, a rate controller with airmode, thrust and drag. A 5 inch on 6S, 680 g.
+- `game/main.gd`: a frame for each field of video. The steps since the last one each take the stick of their own moment; the camera shows the quad half a field on.
 - `game/track.gd`: field and course from the code. It throws away what cannot be flown: turns too tight, gates in each other's way.
 - `game/pilot.gd`: flies the racing line by the sticks alone, for the demo and the tests.
 - `game/lens.gdshader`: the lens, and the two propellers in the picture's corners.
