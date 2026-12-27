@@ -52,4 +52,6 @@ field it is for. NTSC is quicker than PAL, by about 4 to 6 ms from the stick to 
 
 `godot --headless --path game --script tests/run.gd` runs the tests.
 
-GPL-2.0-only, as fpvNOW, whose code it uses.
+## Licence
+
+GPL-2.0-only, as fpvNOW, whose code it uses; with the permission to combine it with the Godot engine ([LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md)).
