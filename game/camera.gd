@@ -10,6 +10,7 @@ var _world := SubViewport.new()
 var _glass := TextureRect.new()
 var _lens := ShaderMaterial.new()
 var _cover := MeshInstance3D.new()
+var _covered := [] # (what it was made for)
 var _turned := Vector2(0.1, 0.27)
 
 func _init() -> void:
@@ -72,6 +73,9 @@ func set_lens(fov: float, warp: float, wide: bool, lines: int) -> void:
 # The lens looks at about half of the straight picture: a cushion, its corners drawn out. The rest is covered before anything is
 # drawn, in squares, so that no pixel there costs anything
 func _cover_up(edge: float, straight: float, shape: float, room: Vector2) -> void:
+	if _covered == [edge, straight, shape, room]: # (another setting was changed)
+		return
+	_covered = [edge, straight, shape, room]
 	const N := Vector2i(96, 72)
 	var seen := func(x: int, y: int) -> bool: # (a corner of a square, or nearly: the other way round of angle_at)
 		var to := (Vector2(x, y) / Vector2(N) * 2.0 - Vector2.ONE) * room

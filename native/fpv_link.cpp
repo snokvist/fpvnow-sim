@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <optional>
 #include <thread>
 
@@ -40,10 +41,15 @@ public:
   bool texture(int64_t id, Vector2i size) {
     using Bind = void (*)(unsigned, unsigned);
     using Get = void (*)(unsigned, int, unsigned, unsigned, void *);
+    using Say = const char *(*)(unsigned);
     static void *gl = dlopen("libGL.so.1", RTLD_NOW | RTLD_NOLOAD); // (Godot's, if that is what it draws with)
     static const auto bind = reinterpret_cast<Bind>(gl ? dlsym(gl, "glBindTexture") : nullptr);
     static const auto get = reinterpret_cast<Get>(gl ? dlsym(gl, "glGetTexImage") : nullptr);
-    if (!_link || !id || !bind || !get)
+    static const auto say = reinterpret_cast<Say>(gl ? dlsym(gl, "glGetString") : nullptr);
+    if (!_link || !id || !bind || !get || !say)
+      return false;
+    const char *version = say(0x1F02); // GL_VERSION; none: another thread draws. OpenGL ES, which Godot falls back to, has no glGetTexImage
+    if (!version || std::strncmp(version, "OpenGL ES", 9) == 0)
       return false;
     constexpr unsigned k2d = 0x0DE1, kRgba = 0x1908, kByte = 0x1401; // GL_TEXTURE_2D, GL_RGBA, GL_UNSIGNED_BYTE
     bind(k2d, static_cast<unsigned>(id));
