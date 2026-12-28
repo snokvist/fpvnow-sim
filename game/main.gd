@@ -274,6 +274,8 @@ func _send_drawn() -> void:
 	_sending = true
 	await RenderingServer.frame_post_draw
 	_sending = false
+	if _shots.is_empty() and link.texture(RenderingServer.texture_get_native_handle(RenderingServer.viewport_get_texture(cam.get_viewport_rid())), cam.size):
+		return
 	var i := cam.get_texture().get_image()
 	if i == null:
 		return
