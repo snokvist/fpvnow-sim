@@ -1,7 +1,7 @@
 # fpvnow-sim
 
 A Godot 4.5.1 game that sends its FPV camera as analog video (FM, 20 MS/s, shared memory) to [fpvNOW](https://github.com/snokvist/fpvNOW), which decodes it as a real
-quad's and hands back the sticks of an ExpressLRS receiver on UART. README.md: how it is played. fpvNOW's `docs/simulator.md`: the link, and the delay.
+quad's and hands back the sticks of an ExpressLRS radio, heard over the air or by a receiver on UART. README.md: how it is played. fpvNOW's `docs/simulator.md`: the link, and the delay.
 
 ## Build, run, test
 
