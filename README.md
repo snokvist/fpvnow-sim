@@ -1,7 +1,7 @@
 # fpvNOW Sim
 
 An FPV quad to race through gates, seen as real analog video and flown with your own radio. It is a game for
-[fpvNOW](https://github.com/snokvist/fpvNOW): fpvNOW listens to your ExpressLRS receiver on USB and hands on its sticks, the game flies and sends
+[fpvNOW](https://github.com/snokvist/fpvNOW): fpvNOW listens to your ExpressLRS radio, over the air or by a receiver on USB, and hands on its sticks, the game flies and sends
 its camera's picture as NTSC or PAL, and fpvNOW decodes that as it would a real quad's. So behind a hill the picture breaks up as it does outside, and it tears where the signal meets its own reflections.
 
 ```
@@ -11,6 +11,14 @@ git clone https://github.com/snokvist/fpvnow-sim && cd fpvnow-sim
 
 Then pick **Sim** in fpvNOW's menu (or start it with `--sim`); which of the two starts first does not matter. It needs Linux on x86-64, cmake, a C++20 compiler,
 python3 and curl; `run.sh` gets Godot 4.5.1 by itself. Until your radio is heard, the game flies by itself.
+
+Where fpvNOW hears your radio, you pick there, under **Radio** (in fpvNOW 0.3.0 and older: only by a receiver on USB):
+
+- **UART:** an ExpressLRS receiver on USB.
+- **USB:** an RTL8812BU or RTL8812CU adapter listens over the air, no receiver needed.
+- **Built-in:** the computer's own Wi-Fi card does, if fpvNOW can use it, as the Steam Deck LCD's. There is no Wi-Fi meanwhile.
+
+With other radios about, click yours in the list there, or theirs may fly. [More about it](https://github.com/snokvist/fpvNOW/blob/main/docs/simulator.md#the-sticks)
 
 **Take the battery out of your real quad first:** bound to the same radio, it arms with this one.
 
