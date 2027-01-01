@@ -344,6 +344,8 @@ func _signal(t: Track, space: PhysicsDirectSpaceState3D) -> void:
 	var edge: float = through.call(low + aside, Vector3(0, 0, h * 0.35))
 	check(edge > 0.5 and middle > edge + 0.5 and middle <= 30.0, "a tree's middle takes %.1f dB, nearer to its edge %.1f" % [middle, edge])
 	check(absf(through.call(low + aside, Vector3(0, 0, -h * 0.35)) - edge) < 0.05, "the same from the other side")
+	var inside := World.in_the_way(space, low - Vector3(0, 0, h * 0.35), low + Vector3(0, 0, h * 0.05))
+	check(inside > 0.5 and inside < middle, "in the middle of a tree it is %.1f dB" % inside)
 
 func _line(t: Track, w: World) -> void:
 	check(w._dots.is_empty(), "no fly line unless it is wanted")
