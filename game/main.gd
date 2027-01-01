@@ -37,6 +37,7 @@ var _speed := Speed.new() # (--speed: how fast this computer draws it)
 var _ball := SphereShape3D.new()
 var _ask := PhysicsShapeQueryParameters3D.new()
 var _status := Label.new()
+var _unseen := false # (the window: nothing is drawn in it)
 
 func _ready() -> void:
 	s.load_file()
@@ -59,6 +60,7 @@ func _ready() -> void:
 				demo = true
 			"--by-fpvnow" when DisplayServer.get_name() == "X11": # (fpvNOW started it, and shows the picture: no window beside it, to take the keys)
 				FpvLink.withdraw(DisplayServer.window_get_native_handle(DisplayServer.DISPLAY_HANDLE), DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE))
+				_unseen = true
 			"--shots" when i + 2 < a.size():
 				_shot_file = a[i + 1]
 				for x in a[i + 2].split(","):
@@ -322,9 +324,10 @@ func _notification(what: int) -> void:
 func _window() -> void:
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	if DisplayServer.get_name() == "offscreen": # (nobody would see it)
-		box.hide()
+	if DisplayServer.get_name() == "offscreen":
+		_unseen = true
 		get_window().size = Vector2i(16, 16)
+	box.visible = not _unseen
 	add_child(box)
 	_fit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var screen := TextureRect.new()

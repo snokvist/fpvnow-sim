@@ -50,7 +50,7 @@ static func _paint(c: Color, glow := 0.0) -> Material:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 1.0
-	m.metallic_specular = 0.1
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED # (nothing here shines)
 	if glow > 0.0:
 		m.emission_enabled = true
 		m.emission = c
@@ -323,7 +323,7 @@ func _field(t: Track) -> void:
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.roughness = 1.0
-	m.metallic_specular = 0.0
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	mesh.material_override = m
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh)
