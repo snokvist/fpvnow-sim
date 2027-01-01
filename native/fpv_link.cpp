@@ -68,20 +68,17 @@ public:
     if (!_gpu.ready(size.x, size.y))
       return false;
     if (wait)
-      return _gpu.put(static_cast<unsigned>(id), 0, {}) >= 0;
+      return _gpu.put(static_cast<unsigned>(id), 0, true);
     if (size != _told) {
       sim::Buffers b{};
-      std::array<int, sim::PictureFeed::kSlots> fds{};
-      static_assert(sim::PictureFeed::kSlots == GpuPictures::kSlots);
+      std::array<int, sim::Buffers::kSlots> fds{};
+      static_assert(sim::Buffers::kSlots == GpuPictures::kSlots);
       for (size_t i = 0; i < fds.size(); i++)
         fds[i] = _gpu.buffers()[i].fd;
       b.width = size.x, b.height = size.y, b.format = GBM_FORMAT_XBGR8888, b.stride = _gpu.buffers()[0].stride;
       _link->buffers(b, fds), _told = size;
     }
-    const bool ok = _gpu.put(static_cast<unsigned>(id), _began.time_since_epoch().count(), [this](int slot, int64_t began) {
-      _link->finished(static_cast<uint32_t>(slot));
-      _took = Ms(Clock::now().time_since_epoch() - Clock::duration(began)).count();
-    }) >= 0;
+    const bool ok = _gpu.put(static_cast<unsigned>(id), _began.time_since_epoch().count(), false);
     if (const double took = _took; took > 0)
       taken(took); // (the one before: this one is not there yet)
     return ok;
@@ -182,7 +179,10 @@ private:
   std::optional<sim::Link> _link; // (it ends before what its thread uses)
   Vector2i _told; // the size of the pictures whose buffers _link knows
   std::atomic<double> _took{0}; // ms, give()'s last picture from its field's beginning until it was finished
-  GpuPictures _gpu;             // (last: its thread uses the link)
+  GpuPictures _gpu{[this](int slot, int64_t began) {
+    _link->finished(static_cast<uint32_t>(slot));
+    _took = Ms(Clock::now().time_since_epoch() - Clock::duration(began)).count();
+  }}; // (last: its thread uses the link)
 };
 
 extern "C" GDExtensionBool GDE_EXPORT fpvnow_link_init(GDExtensionInterfaceGetProcAddress get, GDExtensionClassLibraryPtr library, GDExtensionInitialization *init) {

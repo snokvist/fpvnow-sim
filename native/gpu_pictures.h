@@ -31,9 +31,10 @@ public:
     GLuint texture = 0;
     EGLImageKHR image = EGL_NO_IMAGE_KHR;
   };
-  static constexpr int kSlots = 6; // (sim::PictureFeed's)
+  static constexpr int kSlots = 8; // (sim::Buffers')
   std::string problem;
   using Finished = std::function<void(int slot, int64_t began)>; // (began: as it was given to put())
+  explicit GpuPictures(Finished finished) : _finished(std::move(finished)) {}
   ~GpuPictures() {
     {
       const std::lock_guard l(_m);
@@ -50,11 +51,11 @@ public:
     std::unique_lock l(_m);
     _news.wait(l, [&] { return _under_way < 0; });
   }
-  // Texture `id` into the next of them: which one; -1: not (problem). finished: told on another thread once the graphics chip is done with
-  // it, as the processor goes on with the next picture meanwhile; not more than one is under way. None (always, or never): put() waits for it itself
-  int put(GLuint id, int64_t began, Finished finished) {
+  // Texture `id` into the next of them; false: not (problem). wait: until it is there. Else `finished` is told on another thread once the graphics chip is
+  // done with it, as the processor goes on with the next picture meanwhile; not more than one is under way
+  bool put(GLuint id, int64_t began, bool wait) {
     if (_failed || !_w)
-      return -1;
+      return false;
     const int w = _w, h = _h;
     const int n = _next;
     _next = (_next + 1) % kSlots;
@@ -67,22 +68,19 @@ public:
     gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
     if (cut)
       gl.Enable(GL_SCISSOR_TEST);
-    if (finished && !_waiter.joinable())
-      _waiter = std::thread([this, f = std::move(finished)] { wait(f); });
-    const EGLSyncKHR fence = _waiter.joinable() ? _create_sync(_display, EGL_SYNC_FENCE_KHR, nullptr) : EGL_NO_SYNC_KHR;
-    if (fence == EGL_NO_SYNC_KHR)
-      gl.Finish();
-    else
-      gl.Flush();
-    if (_waiter.joinable()) {
-      std::unique_lock l(_m);
-      _news.wait(l, [&] { return _under_way < 0; });
-      _under_way = n, _fence = fence, _began = began;
-      _news.notify_all();
-    }
+    const EGLSyncKHR fence = wait ? EGL_NO_SYNC_KHR : _create_sync(_display, EGL_SYNC_FENCE_KHR, nullptr);
+    fence == EGL_NO_SYNC_KHR ? gl.Finish() : gl.Flush();
     if (const GLenum e = gl.GetError(); e != GL_NO_ERROR)
       return fail("OpenGL ES refuses the copy: " + std::to_string(e));
-    return n;
+    if (wait)
+      return true;
+    if (!_waiter.joinable())
+      _waiter = std::thread([this] { run(); });
+    std::unique_lock l(_m);
+    _news.wait(l, [&] { return _under_way < 0; });
+    _under_way = n, _fence = fence, _began = began;
+    _news.notify_all();
+    return true;
   }
   const std::array<Buffer, kSlots> &buffers() const { return _b; }
 
@@ -110,6 +108,7 @@ private:
   gbm_device *_gbm = nullptr;
   int _w = 0, _h = 0, _next = 0;
   bool _failed = false;
+  const Finished _finished;
   EGLDisplay _display = EGL_NO_DISPLAY;
   PFNEGLCREATESYNCKHRPROC _create_sync = nullptr;
   PFNEGLCLIENTWAITSYNCKHRPROC _wait_sync = nullptr;
@@ -122,7 +121,7 @@ private:
   int64_t _began = 0;
   std::thread _waiter;
 
-  void wait(const Finished &finished) {
+  void run() { // _waiter
     std::unique_lock l(_m);
     while (_news.wait(l, [&] { return _stop || _under_way >= 0; }), _under_way >= 0) {
       const int n = _under_way;
@@ -131,16 +130,16 @@ private:
       l.unlock();
       if (fence != EGL_NO_SYNC_KHR)
         _wait_sync(_display, fence, 0, 1000000000), _destroy_sync(_display, fence);
-      finished(n, began);
+      _finished(n, began);
       l.lock();
       _under_way = -1;
       _news.notify_all();
     }
   }
 
-  int fail(std::string why) {
+  bool fail(std::string why) {
     _failed = true, problem = std::move(why);
-    return -1;
+    return false;
   }
   template <class F> static bool find(void *lib, const char *name, F &f) { return (f = reinterpret_cast<F>(dlsym(lib, name))) != nullptr; }
 
@@ -156,7 +155,7 @@ private:
     decltype(&gbm_bo_destroy) destroy;
     if (!egl || !gbm || !find(egl, "eglGetProcAddress", get) || !find(egl, "eglGetCurrentDisplay", current) || !find(gbm, "gbm_create_device", create_device) ||
         !find(gbm, "gbm_bo_create", create) || !find(gbm, "gbm_bo_get_fd", get_fd) || !find(gbm, "gbm_bo_get_stride", get_stride) || !find(gbm, "gbm_bo_destroy", destroy))
-      return fail("no EGL or no GBM library") >= 0;
+      return fail("no EGL or no GBM library");
     const auto have = [&](const char *name, auto &f) { return (f = reinterpret_cast<std::remove_reference_t<decltype(f)>>(get(name))) != nullptr; };
     PFNEGLQUERYDISPLAYATTRIBEXTPROC display_attrib;
     PFNEGLQUERYDEVICESTRINGEXTPROC device_string;
@@ -169,7 +168,7 @@ private:
         !have("glCheckFramebufferStatus", gl.CheckFramebufferStatus) || !have("glGenTextures", gl.GenTextures) || !have("glDeleteTextures", gl.DeleteTextures) || !have("glDeleteFramebuffers", gl.DeleteFramebuffers) || !have("glBindTexture", gl.BindTexture) ||
         !have("glFinish", gl.Finish) || !have("glFlush", gl.Flush) || !have("eglCreateSyncKHR", _create_sync) || !have("eglClientWaitSyncKHR", _wait_sync) ||
         !have("eglDestroySyncKHR", _destroy_sync) || !have("glGetError", gl.GetError) || !have("glEGLImageTargetTexture2DOES", gl.ImageTexture))
-      return fail("it does not draw with EGL, or that is too old") >= 0;
+      return fail("it does not draw with EGL, or that is too old");
     // the graphics chip that draws, whichever number it has
     EGLAttrib device = 0;
     const char *node = display_attrib(d, EGL_DEVICE_EXT, &device) ? device_string(reinterpret_cast<EGLDeviceEXT>(device), EGL_DRM_RENDER_NODE_FILE_EXT) : nullptr;
@@ -177,7 +176,7 @@ private:
       _gbm = create_device(card);
     gbm_device *g = _gbm;
     if (!g)
-      return fail(std::string("no buffers from ") + (node ? node : "a graphics chip without a name")) >= 0;
+      return fail(std::string("no buffers from ") + (node ? node : "a graphics chip without a name"));
     while (gl.GetError() != GL_NO_ERROR) {
     }
     if (!_from)
@@ -187,13 +186,13 @@ private:
         gl.DeleteFramebuffers(1, &b.frame), gl.DeleteTextures(1, &b.texture), destroy_image(d, b.image), close(b.fd), destroy(b.bo), b = {};
       b.bo = create(g, static_cast<uint32_t>(w), static_cast<uint32_t>(h), GBM_FORMAT_XBGR8888, GBM_BO_USE_RENDERING | GBM_BO_USE_LINEAR);
       if (!b.bo)
-        return fail("no buffer in rows") >= 0;
+        return fail("no buffer in rows");
       b.fd = get_fd(b.bo), b.stride = get_stride(b.bo);
       const EGLint what[] = {EGL_WIDTH, w, EGL_HEIGHT, h, EGL_LINUX_DRM_FOURCC_EXT, GBM_FORMAT_XBGR8888, EGL_DMA_BUF_PLANE0_FD_EXT, b.fd, EGL_DMA_BUF_PLANE0_OFFSET_EXT, 0,
                              EGL_DMA_BUF_PLANE0_PITCH_EXT, static_cast<EGLint>(b.stride), EGL_NONE};
       const EGLImageKHR image = b.image = create_image(d, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, nullptr, what);
       if (!image)
-        return fail("EGL does not take the buffer") >= 0;
+        return fail("EGL does not take the buffer");
       GLuint &t = b.texture;
       gl.GenTextures(1, &t);
       gl.BindTexture(GL_TEXTURE_2D, t);
@@ -205,7 +204,7 @@ private:
       const GLenum whole = gl.CheckFramebufferStatus(GL_FRAMEBUFFER);
       gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
       if (whole != GL_FRAMEBUFFER_COMPLETE)
-        return fail("the graphics chip does not draw into the buffer") >= 0;
+        return fail("the graphics chip does not draw into the buffer");
     }
     _w = w, _h = h;
     return true;
