@@ -26,6 +26,9 @@ quad's and hands back the sticks of an ExpressLRS radio, heard over the air or b
 - The signal: `main.gd` `_radio` says each frame what comes straight and what is thrown back; `native/fading.h` adds them each 0.4 ms, asked by the
   link's thread, as a fade lasts a few ms: bands in the picture. Set once a frame, it only flickered as a whole.
 - Sound (`sounds.gd`): loops made at the start, played faster and slower by the engine. Nothing is made in a frame: that would be delay.
+- A small board (`World.small`, by `--plain` or `--small`): the same look from other shaders (`flat`, `ground`, `sky`, `lens_*`) and meshes. What costs there, measured on a Mali-G52:
+  corners (0.2 us each), each thing drawn (0.1 ms of the processor), any 2D drawing without "unshaded", fetching a picture (28 ms: so `native/gpu_pictures.h`). In Godot's OpenGL renderer ALBEDO is as
+  on the screen, not linear. After a change to the scene's look, change both, and compare `--shots` of both.
 - Style: as fpvNOW. Short, comments in plain English that say why, SPDX header, no abstraction with one user.
 
 ## Where it stands

@@ -15,3 +15,6 @@ set_source_files_properties(${FPVNOW}/sim/transmitter.cpp PROPERTIES COMPILE_OPT
 target_compile_options(fpvnow_link PRIVATE -Wall -Wextra)
 target_link_libraries(fpvnow_link PRIVATE godot-cpp Threads::Threads)
 set_target_properties(fpvnow_link PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/game/bin)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+  set_target_properties(fpvnow_link PROPERTIES OUTPUT_NAME fpvnow_link.arm64) # (beside a PC's: fpvnow_link.gdextension)
+endif()

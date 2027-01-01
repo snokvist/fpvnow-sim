@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # The game: one frame for each field of video. fpvNOW has the radio and shows the picture; this window has it small.
 #   godot --path game -- [--track CODE] [--wide] [--pal | --ntsc] [--demo] [--shots FILE.png SECONDS,..] [--by-fpvnow]
+#   for a small board: [--plain] [--small] [--speed]
 extends Control
 
 const STEPS_A_HIT := 4 # (steps from one look for things in the way to the next)
@@ -12,7 +13,7 @@ var track: Track
 var world: World
 var race: Race
 var pilot: Pilot # flies until your radio is heard
-var cam := Camera.new()
+var cam: Camera
 var menu := Menu.new(s)
 var sound := Sounds.new()
 var demo := false # ... and after
@@ -30,6 +31,9 @@ var _seen := Flight.new() # what the camera shows: a little later than `flight`,
 var _fit := AspectRatioContainer.new()
 var _shots: Array[float] = []
 var _shot_file := ""
+var _told := false
+var _plain := false # (--plain: fpvNOW gets the pictures as they are: a small board has no time to make a signal and decode it)
+var _speed := Speed.new() # (--speed: how fast this computer draws it)
 var _ball := SphereShape3D.new()
 var _ask := PhysicsShapeQueryParameters3D.new()
 var _status := Label.new()
@@ -37,6 +41,10 @@ var _status := Label.new()
 func _ready() -> void:
 	s.load_file()
 	var a := OS.get_cmdline_user_args()
+	World.small = a.has("--plain") or a.has("--small") # (--small: to see it on a PC)
+	if World.small:
+		Engine.physics_ticks_per_second = 5 # (nothing moves by itself: what is asked of the world is asked at once)
+	cam = Camera.new(World.small)
 	for i in a.size():
 		match a[i]:
 			"--track" when i + 1 < a.size(): s.put_once("track", Track.clean(a[i + 1]))
@@ -44,6 +52,11 @@ func _ready() -> void:
 			"--ntsc": s.put_once("ntsc", true)
 			"--pal": s.put_once("ntsc", false)
 			"--demo": demo = true
+			"--plain": _plain = true
+			"--speed":
+				_speed.begin.call_deferred(cam)
+				_speed.on = true
+				demo = true
 			"--by-fpvnow" when DisplayServer.get_name() == "X11": # (fpvNOW started it, and shows the picture: no window beside it, to take the keys)
 				FpvLink.withdraw(DisplayServer.window_get_native_handle(DisplayServer.DISPLAY_HANDLE), DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE))
 			"--shots" when i + 2 < a.size():
@@ -69,7 +82,7 @@ func _ready() -> void:
 	apply()
 
 func connect_link() -> void:
-	link.start("fpvNOW Sim", s.v.ntsc)
+	link.start("fpvNOW Sim", s.v.ntsc, _plain)
 
 func apply() -> void:
 	cam.set_lens(s.v.fov, s.v.warp, s.v.wide, 480 if s.v.ntsc else 576)
@@ -116,12 +129,12 @@ func again() -> void:
 
 func _process(delta: float) -> void:
 	# the field that has just begun sets the time: so the picture moves evenly, whatever the frames took
-	var dt := delta if _shots.is_empty() else 0.02
+	var dt := delta if _shots.is_empty() and not _speed.on else 0.02
 	var fields := link.wait_field() if link.is_there() else 0
 	if fields > 0:
 		dt = fields * _field()
 	dt = minf(dt, 0.1)
-	Engine.max_fps = 0 if fields > 0 or not _shots.is_empty() else 60
+	Engine.max_fps = 0 if fields > 0 or not _shots.is_empty() or _speed.on else 60
 	if not _shots.is_empty() and not link.is_there(): # (only what is kept, and a few before it, is drawn)
 		RenderingServer.render_loop_enabled = _t > _shots[0] - 0.1
 	_fly(dt)
@@ -130,7 +143,8 @@ func _process(delta: float) -> void:
 	_look_ahead()
 	cam.eye.transform = Transform3D(_seen.att * Basis(Vector3.RIGHT, tilt), _seen.pos + _seen.att * Vector3(0, 0.03, -0.06))
 	cam.spin(flight.motors[1], flight.motors[0] * 1.013, dt)
-	_radio(dt)
+	if not _plain: # (there is no signal)
+		_radio(dt)
 	sound.fly(flight)
 	_menu(dt)
 	_write()
@@ -262,7 +276,7 @@ func _write() -> void:
 		flight.vel.length() * 3.6, flight.pos.y - track.height(flight.pos.x, flight.pos.z)]
 
 func _send() -> void:
-	if not link.is_there() and (_shots.is_empty() or not RenderingServer.render_loop_enabled):
+	if not link.is_there() and not _speed.on and (_shots.is_empty() or not RenderingServer.render_loop_enabled):
 		return
 	if not _sending:
 		_send_drawn()
@@ -274,7 +288,15 @@ func _send_drawn() -> void:
 	_sending = true
 	await RenderingServer.frame_post_draw
 	_sending = false
-	if _shots.is_empty() and link.texture(RenderingServer.texture_get_native_handle(RenderingServer.viewport_get_texture(cam.get_viewport_rid())), cam.size):
+	var drawn := RenderingServer.texture_get_native_handle(RenderingServer.viewport_get_texture(cam.get_viewport_rid()))
+	if _speed.on or (_plain and _shots.is_empty()): # (it stays with the graphics chip: to fetch it takes a small board longer than a field)
+		if not link.give(drawn, cam.size, _speed.on) and not _told:
+			_told = true
+			printerr("The pictures cannot be given to fpvNOW: ", link.give_problem())
+		if _speed.on and not _speed.drawn():
+			get_tree().quit()
+		return
+	if _shots.is_empty() and link.texture(drawn, cam.size):
 		return
 	var i := cam.get_texture().get_image()
 	if i == null:
@@ -300,6 +322,9 @@ func _notification(what: int) -> void:
 func _window() -> void:
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	if DisplayServer.get_name() == "offscreen": # (nobody would see it)
+		box.hide()
+		get_window().size = Vector2i(16, 16)
 	add_child(box)
 	_fit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var screen := TextureRect.new()

@@ -15,6 +15,7 @@
 #include <thread>
 
 #include "fading.h"
+#include "gpu_pictures.h"
 #include "link.h"
 
 using namespace godot;
@@ -25,10 +26,11 @@ class FpvLink : public RefCounted {
 public:
   using Clock = std::chrono::steady_clock;
   using Ms = std::chrono::duration<double, std::milli>;
-  // From here on fpvNOW is looked for, until this object goes
-  void start(const String &name, bool ntsc) {
+  // From here on fpvNOW is looked for, until this object goes. plain: it gets the pictures as they are, no signal
+  void start(const String &name, bool ntsc, bool plain) {
     using Standard = sim::Transmitter::Standard;
-    _link.emplace(name.utf8().get_data(), ntsc ? Standard::Ntsc : Standard::Pal, 5806e6, sim::kSocket, [this, fading = Fading()]() mutable { return fading.step(_speed * sim::Link::kBank, _straight, _thrown); });
+    _gpu.idle(), _told = Vector2i(); // (its thread uses the link)
+    _link.emplace(name.utf8().get_data(), ntsc ? Standard::Ntsc : Standard::Pal, 5806e6, sim::kSocket, [this, fading = Fading()]() mutable { return fading.step(_speed * sim::Link::kBank, _straight, _thrown); }, plain);
     _field = 0, _length = ntsc ? 1001 / 60. : 20, _need = _length;
   }
   void picture(const Ref<Image> &i) { // RGBA8
@@ -58,6 +60,30 @@ public:
     taken();
     return true;
   }
+  // For start()'s plain: a texture of OpenGL ES's, which the graphics chip itself puts where fpvNOW can show it (gpu_pictures.h). On the thread that draws,
+  // which goes on meanwhile; wait: not before it is there (and fpvNOW is not told). false: it cannot be had so, give_problem() says why
+  bool give(int64_t id, Vector2i size, bool wait) {
+    if (!_link || !id)
+      return false;
+    if (!_gpu.ready(size.x, size.y))
+      return false;
+    if (wait)
+      return _gpu.put(static_cast<unsigned>(id), 0, true);
+    if (size != _told) {
+      sim::Buffers b{};
+      std::array<int, sim::Buffers::kSlots> fds{};
+      static_assert(sim::Buffers::kSlots == GpuPictures::kSlots);
+      for (size_t i = 0; i < fds.size(); i++)
+        fds[i] = _gpu.buffers()[i].fd;
+      b.width = size.x, b.height = size.y, b.format = GBM_FORMAT_XBGR8888, b.stride = _gpu.buffers()[0].stride;
+      _link->buffers(b, fds), _told = size;
+    }
+    const bool ok = _gpu.put(static_cast<unsigned>(id), _began.time_since_epoch().count(), false);
+    if (const double took = _took; took > 0)
+      taken(took); // (the one before: this one is not there yet)
+    return ok;
+  }
+  String give_problem() const { return String::utf8(_gpu.problem.c_str()); }
   // The signal over the noise, dB: what comes straight and what is thrown back (fading.h); the quad's speed, m/s
   void air(double straight, double thrown, double speed) { _straight = straight, _thrown = thrown, _speed = speed; }
   void wide(bool w) {
@@ -124,9 +150,11 @@ public:
 
 protected:
   static void _bind_methods() {
-    ClassDB::bind_method(D_METHOD("start", "name", "ntsc"), &FpvLink::start);
+    ClassDB::bind_method(D_METHOD("start", "name", "ntsc", "plain"), &FpvLink::start);
     ClassDB::bind_method(D_METHOD("picture", "image"), &FpvLink::picture);
     ClassDB::bind_method(D_METHOD("texture", "id", "size"), &FpvLink::texture);
+    ClassDB::bind_method(D_METHOD("give", "id", "size", "wait"), &FpvLink::give);
+    ClassDB::bind_method(D_METHOD("give_problem"), &FpvLink::give_problem);
     ClassDB::bind_method(D_METHOD("air", "straight", "thrown", "speed"), &FpvLink::air);
     ClassDB::bind_method(D_METHOD("wide", "on"), &FpvLink::wide);
     ClassDB::bind_method(D_METHOD("wait_field"), &FpvLink::wait_field);
@@ -139,8 +167,8 @@ protected:
   }
 
 private:
-  void taken() {
-    const double took = Ms(Clock::now() - _began).count();
+  void taken() { taken(Ms(Clock::now() - _began).count()); }
+  void taken(double took) {
     _need = std::min(_length, std::max(took, _need + (took - _need) * 0.003)); // (forgotten within seconds)
   }
   uint64_t _field = 0;
@@ -148,7 +176,13 @@ private:
   Clock::time_point _began;
   double _till = 0; // s: sticks_each's
   std::atomic<double> _straight{40}, _thrown{0}, _speed{0};
-  std::optional<sim::Link> _link; // (last: it ends before what its thread uses)
+  std::optional<sim::Link> _link; // (it ends before what its thread uses)
+  Vector2i _told; // the size of the pictures whose buffers _link knows
+  std::atomic<double> _took{0}; // ms, give()'s last picture from its field's beginning until it was finished
+  GpuPictures _gpu{[this](int slot, int64_t began) {
+    _link->finished(static_cast<uint32_t>(slot));
+    _took = Ms(Clock::now().time_since_epoch() - Clock::duration(began)).count();
+  }}; // (last: its thread uses the link)
 };
 
 extern "C" GDExtensionBool GDE_EXPORT fpvnow_link_init(GDExtensionInterfaceGetProcAddress get, GDExtensionClassLibraryPtr library, GDExtensionInitialization *init) {

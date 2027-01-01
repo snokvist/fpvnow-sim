@@ -13,6 +13,8 @@ var once := {} # what the command line has other than the file, for this time: w
 var best := {} # each track's best lap, s (in the file "laps": "best" was of other tracks by the same codes)
 
 func load_file() -> void:
+	if OS.get_cmdline_user_args().has("--plain"): # (a small board has the time for 50 pictures a second, not for 60; who wants them still can)
+		v.ntsc = false
 	var c := ConfigFile.new()
 	if c.load(file) != OK:
 		if FileAccess.file_exists(file): # (damaged: the laps in it are not to be written over)
