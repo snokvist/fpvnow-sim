@@ -5,7 +5,7 @@ extends RefCounted
 
 var file := "user://settings.cfg"
 var v := {
-	"track": "K7F2", "wide": false, "ntsc": true, "fov": 125.0, "warp": 0.8, "tilt": 25.0,
+	"track": "K7F2", "night": false, "wide": false, "ntsc": true, "fov": 125.0, "warp": 0.8, "tilt": 25.0,
 	"centre": 70.0, "most": 670.0, "expo": 0.0, "yaw_centre": 70.0, "yaw_most": 500.0, "yaw_expo": 0.0, "wash": 0.5,
 	"line": false, "reset_channel": 6, "reach": 1.0, "volume": 0.6,
 }

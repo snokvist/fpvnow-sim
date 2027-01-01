@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_tracks()
 	_pilot()
 	await _world()
+	_night()
 	_settings()
 	_menu()
 	await _game()
@@ -261,6 +262,24 @@ func _tracks() -> void:
 	check(Track.clean("a b-1_é") == "AB1" and Track.random_code().length() == 4, "codes")
 
 const KNOWN := 1685786
+
+# By night each gate has its light, in the colour of its turn; by day there is none. What can be hit is the same
+func _night() -> void:
+	var t := Track.new("K7F2")
+	var solid := PackedInt32Array()
+	for small: bool in [false, true]:
+		for night: bool in [false, true]:
+			World.small = small
+			World.night = night
+			var w := World.new(t)
+			w.show_next(3)
+			check(w._glows.size() == (t.gates.size() if night else 0), "the gates' light")
+			check(not night or (w._glows[3].material_override == w._next_glow and w._glows[4].material_override == w._after_glow and w._glows[5].material_override == w._others_glow), "its colours")
+			solid.append(w.find_children("*", "StaticBody3D", true, false).size())
+			w.free()
+	World.small = false
+	World.night = false
+	check(solid.count(solid[0]) == 4, "the night has other things in the way")
 
 # What is in the way is where it is seen: the openings are free, their frames are not; and hitting one hurts
 func _world() -> void:
