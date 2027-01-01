@@ -293,6 +293,9 @@ func _world() -> void:
 			q.motion = t.line[(i + 1) % t.line.size()] - a
 			free = free and space.cast_motion(q)[1] >= 1.0
 		check(free, "%s: nothing stands in the racing line" % code)
+		if n == 0:
+			_signal(t, space)
+			_line(t, w)
 		w.queue_free()
 	var f := Flight.new()
 	f.place(Vector3(0, 9, 0), Vector3.FORWARD)
@@ -302,6 +305,37 @@ func _world() -> void:
 	f.vel = Vector3(0, 0, -15)
 	f.hit(f.pos + Vector3(0, 0, -0.14), Vector3.BACK)
 	check(f.crashed, "a fast one breaks it")
+
+# What takes of the signal: a thin thing little, a tree more, the more of it is in the way
+func _signal(t: Track, space: PhysicsDirectSpaceState3D) -> void:
+	var g := t.gates[1]
+	var right := g.dir.cross(Vector3.UP)
+	var through := func(at: Vector3, way: Vector3) -> float: return World.in_the_way(space, at - way, at + way)
+	check(through.call(g.pos, g.dir) == 0.0, "nothing in a gate's opening")
+	var bar: float = through.call(g.pos + right * (Track.OPEN.x + Track.FRAME) / 2, g.dir)
+	check(absf(bar - World.SOLID * Track.FRAME) < 0.01, "a gate's side takes %.1f dB" % bar)
+	check(absf(through.call(g.pos, right * 3.0) - 2.0 * bar) < 0.01, "both of its sides take twice that")
+	var h := t.tree_heights[0]
+	var aside := Vector3(h * 0.12, 0, 0)
+	var low := t.trees[0] + Vector3(0, h * 0.3, 0)
+	var middle: float = through.call(low, Vector3(0, 0, h * 0.35))
+	var edge: float = through.call(low + aside, Vector3(0, 0, h * 0.35))
+	check(edge > 0.5 and middle > edge + 0.5 and middle <= 30.0, "a tree's middle takes %.1f dB, nearer to its edge %.1f" % [middle, edge])
+	check(absf(through.call(low + aside, Vector3(0, 0, -h * 0.35)) - edge) < 0.05, "the same from the other side")
+
+func _line(t: Track, w: World) -> void:
+	check(w._dots.is_empty(), "no fly line unless it is wanted")
+	w.show_line(true)
+	w.show_next(3)
+	var seen := range(t.gates.size()).filter(func(i: int) -> bool: return w._dots[i].visible)
+	check(seen == [3, 4], "the line to the next gate and the one after it: %s" % [seen])
+	for g in t.gates.size():
+		var at := World.dots_to(t, g)
+		check(at[0].distance_to(t.gates[g - 1].pos) < World.DOT + World.UNDER and at[-1].distance_to(t.gates[g].pos) < World.DOT + World.UNDER, "the line to gate %d, from one to the other" % g)
+		for p in at:
+			check(p.y > t.height(p.x, p.z) + 0.3, "its dots are over the ground")
+	w.show_line(false)
+	check(w._dots.all(func(d: Node3D) -> bool: return not d.visible), "... and off again")
 
 func _settings() -> void:
 	var s := Settings.new()

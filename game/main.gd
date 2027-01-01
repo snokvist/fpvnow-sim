@@ -93,6 +93,7 @@ func apply() -> void:
 	flight.rates = Vector3(s.v.centre, s.v.most, s.v.expo)
 	flight.yaw_rates = Vector3(s.v.yaw_centre, s.v.yaw_most, s.v.yaw_expo)
 	flight.wash = s.v.wash
+	world.show_line(s.v.line)
 
 # Seconds, and the steps in it: as many in each, so that they fall alike
 func _field() -> float:
@@ -112,6 +113,7 @@ func new_track(code: String) -> void:
 		world.queue_free()
 	world = World.new(track)
 	cam.put(world)
+	world.show_line(s.v.line)
 	new_race()
 
 func new_race() -> void:
@@ -233,10 +235,9 @@ func _radio(dt: float) -> void:
 	var hidden := track.hidden(p)
 	var along := flight.att.y.dot((track.antenna - p).normalized())
 	var db := free - 22.0 * hidden + 10.0 * log(maxf(0.015, 1.0 - along * along)) / log(10.0)
-	var ray := PhysicsRayQueryParameters3D.create(track.antenna + Vector3(0, 0.3, 0), p)
-	if not cam.space().intersect_ray(ray).is_empty():
-		db -= 7.0
-	_db = _db.lerp(Vector2(db, free - 8.0 - 10.0 * hidden), minf(1.0, dt * 14.0))
+	var lost := World.in_the_way(cam.space(), track.antenna + Vector3(0, 0.3, 0), p)
+	db -= lost
+	_db = _db.lerp(Vector2(db, free - 8.0 - 10.0 * hidden - 0.3 * lost), minf(1.0, dt * 14.0))
 	link.air(_db.x, _db.y, flight.vel.length())
 
 func _write() -> void:

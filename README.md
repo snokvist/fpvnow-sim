@@ -36,7 +36,8 @@ It is in the picture, and your radio moves it. While you are disarmed: **throttl
 down, roll goes in and changes what is chosen (hold it to go on), yaw left goes back; arming closes it. The picture shows where the sticks go. (fpvNOW's own menu opens with the throttle low, so the two are not in each
 other's way.) With a keyboard, in the game's window: M, the arrows, Enter, Escape, and a track's code can be typed.
 
-- **Track**: its code, another one, start again, the channel that puts you back.
+- **Track**: its code, another one, start again, the channel that puts you back, and a **fly line**: the racing line in dots, orange to the next gate and yellow on to
+  the one after it. Off as it comes.
 - **Camera**: its angle, the lens in degrees, how much it bends, 4:3 or 16:9 (fpvNOW follows).
 - **Rates**: as Betaflight's *Actual* rates.
 - **Flight**: how much it shakes in its own prop wash, as when you catch a fall; 0 is none.
@@ -57,7 +58,7 @@ field it is for. NTSC is quicker than PAL, by about 4 to 6 ms from the stick to 
 - `game/lens.gdshader`: the lens, and the two propellers in the picture's corners.
 - `game/sounds.gd`: the motors, the air, knocks and gates, made at the start; from the speakers, not by the video's sound carrier.
 - `game/menu.gd`: the menu, by sticks or keys; `game/osd.gd` writes it.
-- `native/`: fpvNOW's `sim/link.h` for Godot, and `fading.h`: the signal and its reflections, some thousand times a second.
+- `native/`: fpvNOW's `sim/link.h` for Godot, and `fading.h`: the signal and its reflections, some thousand times a second. What is in the way takes its share: a gate's side little, a tree by how much of it there is, and several of them add up.
 
 `godot --headless --path game --script tests/run.gd` runs the tests.
 
