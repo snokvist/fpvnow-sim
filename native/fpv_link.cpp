@@ -25,10 +25,10 @@ class FpvLink : public RefCounted {
 public:
   using Clock = std::chrono::steady_clock;
   using Ms = std::chrono::duration<double, std::milli>;
-  // From here on fpvNOW is looked for, until this object goes
-  void start(const String &name, bool ntsc) {
+  // From here on fpvNOW is looked for, until this object goes. plain: it gets the pictures as they are, no signal
+  void start(const String &name, bool ntsc, bool plain) {
     using Standard = sim::Transmitter::Standard;
-    _link.emplace(name.utf8().get_data(), ntsc ? Standard::Ntsc : Standard::Pal, 5806e6, sim::kSocket, [this, fading = Fading()]() mutable { return fading.step(_speed * sim::Link::kBank, _straight, _thrown); });
+    _link.emplace(name.utf8().get_data(), ntsc ? Standard::Ntsc : Standard::Pal, 5806e6, sim::kSocket, [this, fading = Fading()]() mutable { return fading.step(_speed * sim::Link::kBank, _straight, _thrown); }, plain);
     _field = 0, _length = ntsc ? 1001 / 60. : 20, _need = _length;
   }
   void picture(const Ref<Image> &i) { // RGBA8
@@ -124,7 +124,7 @@ public:
 
 protected:
   static void _bind_methods() {
-    ClassDB::bind_method(D_METHOD("start", "name", "ntsc"), &FpvLink::start);
+    ClassDB::bind_method(D_METHOD("start", "name", "ntsc", "plain"), &FpvLink::start);
     ClassDB::bind_method(D_METHOD("picture", "image"), &FpvLink::picture);
     ClassDB::bind_method(D_METHOD("texture", "id", "size"), &FpvLink::texture);
     ClassDB::bind_method(D_METHOD("air", "straight", "thrown", "speed"), &FpvLink::air);

@@ -30,6 +30,7 @@ var _seen := Flight.new() # what the camera shows: a little later than `flight`,
 var _fit := AspectRatioContainer.new()
 var _shots: Array[float] = []
 var _shot_file := ""
+var _plain := false # (--plain: fpvNOW gets the pictures as they are: a small board has no time to make a signal and decode it)
 var _speed := Speed.new() # (--speed: how fast this computer draws it)
 var _ball := SphereShape3D.new()
 var _ask := PhysicsShapeQueryParameters3D.new()
@@ -45,6 +46,7 @@ func _ready() -> void:
 			"--ntsc": s.put_once("ntsc", true)
 			"--pal": s.put_once("ntsc", false)
 			"--demo": demo = true
+			"--plain": _plain = true
 			"--speed":
 				_speed.begin(cam)
 				demo = true
@@ -73,7 +75,7 @@ func _ready() -> void:
 	apply()
 
 func connect_link() -> void:
-	link.start("fpvNOW Sim", s.v.ntsc)
+	link.start("fpvNOW Sim", s.v.ntsc, _plain)
 
 func apply() -> void:
 	cam.set_lens(s.v.fov, s.v.warp, s.v.wide, 480 if s.v.ntsc else 576)
