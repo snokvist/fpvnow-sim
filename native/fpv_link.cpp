@@ -15,6 +15,7 @@
 #include <thread>
 
 #include "fading.h"
+#include "gpu_pictures.h"
 #include "link.h"
 
 using namespace godot;
@@ -58,6 +59,9 @@ public:
     taken();
     return true;
   }
+  // The same where the graphics chip itself puts it into a buffer that a display can show (gpu_pictures.h): on the thread that draws. false: it cannot
+  bool give(int64_t id, Vector2i size) { return id && _gpu.put(static_cast<unsigned>(id), size.x, size.y) >= 0; }
+  String give_problem() const { return String::utf8(_gpu.problem.c_str()); }
   // The signal over the noise, dB: what comes straight and what is thrown back (fading.h); the quad's speed, m/s
   void air(double straight, double thrown, double speed) { _straight = straight, _thrown = thrown, _speed = speed; }
   void wide(bool w) {
@@ -127,6 +131,8 @@ protected:
     ClassDB::bind_method(D_METHOD("start", "name", "ntsc", "plain"), &FpvLink::start);
     ClassDB::bind_method(D_METHOD("picture", "image"), &FpvLink::picture);
     ClassDB::bind_method(D_METHOD("texture", "id", "size"), &FpvLink::texture);
+    ClassDB::bind_method(D_METHOD("give", "id", "size"), &FpvLink::give);
+    ClassDB::bind_method(D_METHOD("give_problem"), &FpvLink::give_problem);
     ClassDB::bind_method(D_METHOD("air", "straight", "thrown", "speed"), &FpvLink::air);
     ClassDB::bind_method(D_METHOD("wide", "on"), &FpvLink::wide);
     ClassDB::bind_method(D_METHOD("wait_field"), &FpvLink::wait_field);
@@ -143,6 +149,7 @@ private:
     const double took = Ms(Clock::now() - _began).count();
     _need = std::min(_length, std::max(took, _need + (took - _need) * 0.003)); // (forgotten within seconds)
   }
+  GpuPictures _gpu;
   uint64_t _field = 0;
   double _length = 20, _need = 20; // ms: a field, a frame
   Clock::time_point _began;

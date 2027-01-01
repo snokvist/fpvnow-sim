@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # The game: one frame for each field of video. fpvNOW has the radio and shows the picture; this window has it small.
 #   godot --path game -- [--track CODE] [--wide] [--pal | --ntsc] [--demo] [--shots FILE.png SECONDS,..] [--by-fpvnow]
+#   for a small board: [--plain] [--small] [--speed]
 extends Control
 
 const STEPS_A_HIT := 4 # (steps from one look for things in the way to the next)
@@ -12,7 +13,7 @@ var track: Track
 var world: World
 var race: Race
 var pilot: Pilot # flies until your radio is heard
-var cam := Camera.new()
+var cam: Camera
 var menu := Menu.new(s)
 var sound := Sounds.new()
 var demo := false # ... and after
@@ -39,6 +40,8 @@ var _status := Label.new()
 func _ready() -> void:
 	s.load_file()
 	var a := OS.get_cmdline_user_args()
+	World.small = a.has("--plain") or a.has("--small") # (--small: to see it on a PC)
+	cam = Camera.new(World.small)
 	for i in a.size():
 		match a[i]:
 			"--track" when i + 1 < a.size(): s.put_once("track", Track.clean(a[i + 1]))
@@ -48,7 +51,8 @@ func _ready() -> void:
 			"--demo": demo = true
 			"--plain": _plain = true
 			"--speed":
-				_speed.begin(cam)
+				_speed.begin.call_deferred(cam)
+				_speed.on = true
 				demo = true
 			"--by-fpvnow" when DisplayServer.get_name() == "X11": # (fpvNOW started it, and shows the picture: no window beside it, to take the keys)
 				FpvLink.withdraw(DisplayServer.window_get_native_handle(DisplayServer.DISPLAY_HANDLE), DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE))
@@ -58,8 +62,6 @@ func _ready() -> void:
 					_shots.append(float(x))
 	_ball.radius = Flight.RADIUS
 	_ask.shape = _ball
-	for k in range(1, 1 + int(OS.get_environment("FPVNOW_SIM_LESS"))): # (0 .. 3: less to draw, for a slow graphics chip; each has what the one before has)
-		cam.lighter(k)
 	add_child(cam)
 	add_child(sound)
 	_window()
@@ -288,7 +290,10 @@ func _send_drawn() -> void:
 	var i := cam.get_texture().get_image()
 	if i == null:
 		return
-	if _speed.on and not _speed.drawn(Time.get_ticks_usec() - before):
+	var fetched := Time.get_ticks_usec()
+	if _speed.on:
+		link.give(RenderingServer.texture_get_native_handle(RenderingServer.viewport_get_texture(cam.get_viewport_rid())), cam.size)
+	if _speed.on and not _speed.drawn(fetched - before, Time.get_ticks_usec() - fetched, link.give_problem()):
 		get_tree().quit()
 	i.convert(Image.FORMAT_RGBA8)
 	link.picture(i)
@@ -311,6 +316,7 @@ func _notification(what: int) -> void:
 func _window() -> void:
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.visible = DisplayServer.get_name() != "offscreen" # (nobody would see it)
 	add_child(box)
 	_fit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var screen := TextureRect.new()

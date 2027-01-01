@@ -4,6 +4,21 @@
 class_name World
 extends Node3D
 
+static var small := false # for a small board: the same colours and light, worked out at the corners of things, and shadows on the ground only, drawn once
+const SUN := Color(1.0, 0.95, 0.86)
+const SUN_IS := 1.1
+const SUN_AT := Vector3(-48, 35, 0) # degrees
+const DAY := Color(0.62, 0.70, 0.80)
+const DAY_IS := 0.7
+const HAZE := Color(0.72, 0.80, 0.88)
+const THICK := 0.0016
+const SHADED := 224.0 # metres: what the shadows cover, around the middle
+const TOP := Color(0.22, 0.42, 0.78) # the sky's
+const LOW := Color(0.60, 0.68, 0.66) # ... under the horizon
+const BOTTOM := Color(0.25, 0.3, 0.22)
+
+var _track: Track
+var _shadows: Array[PackedVector2Array] = []
 var _parts: Array[Array] = [] # each gate's meshes
 var _next := _paint(Color(1.0, 0.36, 0.05), 1.3)
 var _after := _paint(Color(1.0, 0.80, 0.25), 0.25)
@@ -11,7 +26,24 @@ var _others := _paint(Color(0.16, 0.30, 0.62))
 var _white := _paint(Color(0.92, 0.92, 0.94))
 var _dark := _paint(Color(0.07, 0.07, 0.09))
 
-static func _paint(c: Color, glow := 0.0) -> StandardMaterial3D:
+static func _v(c: Color) -> Vector3: # (linear)
+	c = c.srgb_to_linear()
+	return Vector3(c.r, c.g, c.b)
+
+static func _way_to_sun() -> Vector3:
+	return Basis.from_euler(SUN_AT * PI / 180.0).z
+
+static func _small_paint(shader: Shader, more: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	more.merge({"to_sun": _way_to_sun(), "sun": _v(SUN) * SUN_IS, "ambient": _v(DAY) * DAY_IS, "haze": _v(HAZE), "thick": THICK})
+	for k: String in more:
+		m.set_shader_parameter(k, more[k])
+	return m
+
+static func _paint(c: Color, glow := 0.0) -> Material:
+	if small:
+		return _small_paint(preload("res://flat.gdshader"), {"paint": _v(c), "glow": _v(c) * glow * 0.5})
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 1.0
@@ -23,6 +55,7 @@ static func _paint(c: Color, glow := 0.0) -> StandardMaterial3D:
 	return m
 
 func _init(t: Track) -> void:
+	_track = t
 	_light()
 	_field(t)
 	_gates(t)
@@ -37,35 +70,104 @@ func _init(t: Track) -> void:
 	for x in [-1.2, 1.2]:
 		_box(Vector3(0.08, 2.8, 0.08), Transform3D(Basis.IDENTITY, t.antenna + Vector3(x, -0.8, 2.4)), _dark, true)
 
+func show_part(part: String, on: bool) -> void:
+	get_node(part).visible = on
+
 func _light() -> void:
+	if small:
+		_dome()
+		return
 	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(deg_to_rad(-48), deg_to_rad(35), 0)
-	sun.light_energy = 1.1
-	sun.light_color = Color(1.0, 0.95, 0.86)
+	sun.rotation = SUN_AT * PI / 180.0
+	sun.light_energy = SUN_IS
+	sun.light_color = SUN
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 90.0
 	add_child(sun)
 	var sky := ProceduralSkyMaterial.new()
-	sky.sky_top_color = Color(0.22, 0.42, 0.78)
-	sky.sky_horizon_color = Color(0.72, 0.80, 0.88)
-	sky.ground_horizon_color = Color(0.60, 0.68, 0.66)
-	sky.ground_bottom_color = Color(0.25, 0.3, 0.22)
+	sky.sky_top_color = TOP
+	sky.sky_horizon_color = HAZE
+	sky.ground_horizon_color = LOW
+	sky.ground_bottom_color = BOTTOM
 	var e := Environment.new()
 	e.background_mode = Environment.BG_SKY
 	e.sky = Sky.new()
 	e.sky.sky_material = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.62, 0.70, 0.80)
-	e.ambient_light_energy = 0.7
+	e.ambient_light_color = DAY
+	e.ambient_light_energy = DAY_IS
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED # (nothing here shines)
 	e.fog_enabled = true
-	e.fog_light_color = Color(0.72, 0.80, 0.88)
-	e.fog_density = 0.0016
+	e.fog_light_color = HAZE
+	e.fog_density = THICK
 	e.fog_sky_affect = 0.0
 	var w := WorldEnvironment.new()
 	w.environment = e
 	add_child(w)
+
+# The sky as ProceduralSkyMaterial has it, in a dome's corners
+func _dome() -> void:
+	var s := SurfaceTool.new()
+	s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const HIGH := [-90.0, -30.0, -12.0, -6.0, -3.0, -1.5, -0.01, 0.0, 4.0, 8.0, 13.0, 19.0, 26.0, 34.0, 43.0, 53.0, 65.0, 78.0, 90.0]
+	const ROUND := 48
+	for h: float in HIGH:
+		for i in ROUND + 1:
+			var d := Vector3(0, 0, -1).rotated(Vector3.RIGHT, deg_to_rad(h)).rotated(Vector3.UP, TAU * i / ROUND)
+			var c := TOP.lerp(HAZE, pow(1.0 - d.y, 4.0)) if h >= 0.0 else BOTTOM.lerp(LOW, pow(1.0 + d.y, 30.0))
+			s.set_color(c)
+			s.add_vertex(d * 10.0)
+	for j in HIGH.size() - 1:
+		for i in ROUND:
+			var k := j * (ROUND + 1) + i
+			for n in [0, 1, ROUND + 2, 0, ROUND + 2, ROUND + 1]:
+				s.add_index(k + n)
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://sky.gdshader")
+	m.render_priority = Material.RENDER_PRIORITY_MAX # (after all else: only where nothing is)
+	var sky := MeshInstance3D.new()
+	sky.name = "Sky"
+	sky.mesh = s.commit()
+	sky.material_override = m
+	sky.custom_aabb = AABB(Vector3(-1, -1, -1) * 1e4, Vector3(1, 1, 1) * 2e4)
+	add_child(sky)
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = HAZE
+	var w := WorldEnvironment.new()
+	w.environment = e
+	add_child(w)
+
+# small: what stands there throws its shadow, once: points of it, in the world
+func _throw(points: PackedVector3Array, t: Track) -> void:
+	var way := _way_to_sun()
+	var flat := PackedVector2Array()
+	for p in points:
+		var at := p
+		for k in 3: # (to where the ground is)
+			at = p - way * maxf(0.0, p.y - t.height(at.x, at.z)) / way.y
+		flat.append(Vector2(at.x, at.z))
+	for q in flat:
+		if maxf(absf(q.x), absf(q.y)) > SHADED / 2 - 1: # (the map's edge goes on outside it)
+			return
+	_shadows.append(Geometry2D.convex_hull(flat))
+
+func _shadow_map() -> Texture2D:
+	const PX := 2048
+	var v := SubViewport.new()
+	v.size = Vector2i(PX, PX)
+	v.disable_3d = true
+	v.transparent_bg = true
+	v.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var all := Node2D.new()
+	all.draw.connect(func() -> void:
+		for s in _shadows:
+			if Geometry2D.triangulate_polygon(s).size(): # (not one that is only a line)
+				all.draw_colored_polygon(Transform2D(0.0, Vector2.ONE * PX / SHADED, 0.0, Vector2.ONE * PX / 2.0) * s, Color.WHITE))
+	v.add_child(all)
+	add_child(v)
+	return v.get_texture()
 
 func _field(t: Track) -> void:
 	var s := SurfaceTool.new()
@@ -84,13 +186,17 @@ func _field(t: Track) -> void:
 				for k: int in tri:
 					s.add_vertex(p[k])
 	s.generate_normals()
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 1.0
-	m.metallic_specular = 0.0
 	var mesh := MeshInstance3D.new()
+	mesh.name = "Field"
 	mesh.mesh = s.commit()
-	mesh.material_override = m
+	if small:
+		mesh.material_override = _small_paint(preload("res://ground.gdshader"), {"shadows": _shadow_map(), "across": SHADED})
+	else:
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.roughness = 1.0
+		m.metallic_specular = 0.0
+		mesh.material_override = m
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh)
 
@@ -102,6 +208,11 @@ func _box(size: Vector3, at: Transform3D, m: Material, solid := false) -> MeshIn
 	i.material_override = m
 	i.transform = at
 	add_child(i)
+	if small:
+		var corners := PackedVector3Array()
+		for k in 8:
+			corners.append(at * (size * (Vector3(k & 1, k >> 1 & 1, k >> 2) - Vector3.ONE / 2)))
+		_throw(corners, _track)
 	if solid:
 		var shape := BoxShape3D.new()
 		shape.size = size
@@ -165,6 +276,9 @@ func _trees(t: Track) -> void:
 	trunk.height = 0.3
 	trunk.radial_segments = 5
 	trunk.rings = 1
+	var trees := Node3D.new()
+	trees.name = "Trees"
+	add_child(trees)
 	for part: Array in [[crown, 0.6, Color(0.13, 0.36, 0.16)], [trunk, 0.1, Color(0.30, 0.20, 0.12)]]: # (sizes: of a tree 1 m high)
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D
@@ -176,12 +290,14 @@ func _trees(t: Track) -> void:
 		var m := MultiMeshInstance3D.new()
 		m.multimesh = many
 		m.material_override = _paint(part[2])
-		add_child(m)
+		trees.add_child(m)
 	var points := crown.create_convex_shape().points
 	for i in t.trees.size():
 		var h := t.tree_heights[i]
 		var cone := ConvexPolygonShape3D.new()
 		cone.points = Transform3D(Basis.from_scale(Vector3.ONE * h), Vector3.ZERO) * points
+		if small:
+			_throw(Transform3D(Basis(Vector3.UP, i * 1.7), t.trees[i] + Vector3(0, h * 0.6, 0)) * cone.points, t)
 		_solid(cone, Transform3D(Basis(Vector3.UP, i * 1.7), t.trees[i] + Vector3(0, h * 0.6, 0)))
 		var stem := CylinderShape3D.new()
 		stem.radius = 0.04 * h
