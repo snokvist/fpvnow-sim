@@ -511,17 +511,21 @@ func show_next(next: int) -> void:
 		if night:
 			_glows[i].material_override = _next_glow if m == _next else _after_glow if m == _after else _others_glow
 
-# What glow.gdshader lights: a sheet before and behind the gate for its halo, and the grass around it, each triangle with its own colour
+# What glow.gdshader lights: a sheet in front of the gate for its halo, and the grass around it, each triangle with its own colour. Only as far as
+# its light is seen: each pixel of it costs, also where it adds nothing
 func _glow(t: Track, gate: Transform3D) -> void:
-	const AROUND := 1.6 # (the shader's)
-	const FAR := 9.0
+	const AROUND := 1.3 # (the shader's light ends at 1.6, and at 9; from here on it is less than a 255th)
+	const FAR := 8.4
 	var v := PackedVector3Array()
 	var c := PackedColorArray()
 	var to := Track.OPEN / 2 + Vector2.ONE * (Track.FRAME + AROUND)
-	for z: float in [-1.0, 1.0]:
-		for p: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-			v.append(Vector3(p.x * to.x, p.y * to.y, z * (Track.FRAME / 2 + 0.01)))
-			c.append(Color.WHITE)
+	for p: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		v.append(Vector3(p.x * to.x, p.y * to.y, Track.FRAME / 2 + 0.01))
+		c.append(Color.WHITE)
+	var middle := (Track.OPEN + Vector2.ONE * Track.FRAME) / 2
+	var lit := func(p: Vector3) -> bool: # (as the shader has it)
+		var q := Vector2(absf(p.x), absf(p.y)) - middle
+		return Vector2(q.max(Vector2.ZERO).length() + minf(maxf(q.x, q.y), 0.0), p.z).length() < FAR
 	var back := gate.affine_inverse()
 	var first := Vector2i(((Vector2(gate.origin.x, gate.origin.z) - Vector2.ONE * (FAR + to.x) + Vector2.ONE * Track.HALF) / Track.CELL).floor())
 	var cells := ceili(2 * (FAR + to.x) / Track.CELL) + 1
@@ -529,9 +533,12 @@ func _glow(t: Track, gate: Transform3D) -> void:
 		for i in range(first.x, first.x + cells):
 			for tri: Array in [[Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)], [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]]:
 				var grass := Color(_grass((i + j) % 2, _tint(i, j, tri[1].y)), 0.0)
+				var p: Array[Vector3] = []
 				for k: Vector2i in tri:
-					v.append(back * Vector3((i + k.x) * Track.CELL - Track.HALF, t.corner(i + k.x, j + k.y), (j + k.y) * Track.CELL - Track.HALF))
-					c.append(grass)
+					p.append(back * Vector3((i + k.x) * Track.CELL - Track.HALF, t.corner(i + k.x, j + k.y), (j + k.y) * Track.CELL - Track.HALF))
+				if p.any(lit) or [(p[0] + p[1]) / 2, (p[1] + p[2]) / 2, (p[2] + p[0]) / 2].any(lit):
+					v.append_array(p)
+					c.append_array([grass, grass, grass])
 	var all := _mesh({Mesh.ARRAY_VERTEX: v, Mesh.ARRAY_COLOR: c})
 	all.transform = gate
 	all.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
