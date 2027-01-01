@@ -103,10 +103,16 @@ func set_lens(fov: float, warp: float, wide: bool, lines: int) -> void:
 	var straight := maxf(1.0 - warp, 0.05)
 	# how far off the straight picture has to go: its corners are bent in the most
 	var room := Vector2.ZERO
+	# (the corners alone take a third of it: there the last 3 % of the way out are drawn out of what is next to them, about 15 pixels)
+	var far := 1.45
+	if not small:
+		far = clampf(angle_at(0.967 * Vector2(1, shape).length(), edge, straight), minf(edge, 1.45), 1.45)
+	var whole := 0.0 # (how far it would go with them: as sharp as then)
 	for p: Vector2 in [Vector2(1, 0), Vector2(0, shape), Vector2(1, shape)]:
-		var angle := minf(angle_at(p.length(), edge, straight), 1.45)
-		room = room.max(p.normalized() * tan(angle))
-	_world.size = Vector2i(Vector2(minf(wide_most, (266.0 if small else 760.0) * room.x / (straight * edge / tan(straight * edge))), 0))
+		var angle := angle_at(p.length(), edge, straight)
+		room = room.max(p.normalized() * tan(minf(angle, far)))
+		whole = maxf(whole, p.normalized().x * tan(minf(angle, 1.45)))
+	_world.size = Vector2i(Vector2(minf(wide_most * room.x / whole, (266.0 if small else 760.0) * room.x / (straight * edge / tan(straight * edge))), 0))
 	_world.size.y = roundi(_world.size.x * room.y / room.x)
 	_cover_up(edge, straight, shape, room)
 	eye.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -115,7 +121,7 @@ func set_lens(fov: float, warp: float, wide: bool, lines: int) -> void:
 	var to := Vector2(0.90, shape - 0.24)
 	var a := angle_at(to.length(), edge, straight)
 	to = to.normalized() * sin(a)
-	for u: Array in [["shape", shape], ["edge", edge], ["straight", straight], ["room", room], ["prop", Vector3(to.x, to.y, cos(a)) * 1.95]]:
+	for u: Array in [["shape", shape], ["edge", edge], ["straight", straight], ["room", room], ["far", far], ["prop", Vector3(to.x, to.y, cos(a)) * 1.95]]:
 		_lens.set_shader_parameter(u[0], u[1])
 		_still_as.set_shader_parameter(u[0], u[1])
 	_still.size = size

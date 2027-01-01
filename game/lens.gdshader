@@ -7,9 +7,10 @@ shader_type canvas_item;
 #include "res://lens.gdshaderinc"
 
 uniform sampler2D still : filter_nearest; // the motors and arms: drawn once (lens_still.gdshader), as dark to the edges as they are to be
+uniform float far = 1.45; // the most that it looks off the middle, radians (camera.gd)
 
 vec3 world(sampler2D from, vec2 way, float r) {
-	float to = tan(min(angle_at(r), 1.45));
+	float to = tan(min(angle_at(r), far));
 	return texture(from, 0.5 + 0.5 * way * to / room).rgb;
 }
 
