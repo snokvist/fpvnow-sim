@@ -29,6 +29,7 @@ Where the game is installed beside fpvNOW (its folder `game/`, made by `release/
 - Acro only. Channel 5 arms, with the throttle down. **Channel 6 puts you back at the start** (another one can be set); after a crash too. So does R in the game's window (*Start again* in the menu, too).
 - The next gate is **orange**, the one after it yellow. Of two openings on top of each other, the orange one counts. A lap goes from the chequered gate to the chequered gate.
 - **A track is its code:** `K7F2` is the same field, gates and trees on every computer. Pick one in the menu, or *Another track*. Your best lap is kept for each.
+- **By night** (*Time* in the menu's *Track*, or `--night`) the gates are lit tubes in the same colours, and the ones still to come glow blue. It is the same track, with the same best lap.
 
 ## The menu
 
@@ -36,7 +37,7 @@ It is in the picture, and your radio moves it. While you are disarmed: **throttl
 down, roll goes in and changes what is chosen (hold it to go on), yaw left goes back; arming closes it. The picture shows where the sticks go. (fpvNOW's own menu opens with the throttle low, so the two are not in each
 other's way.) With a keyboard, in the game's window: M, the arrows, Enter, Escape, and a track's code can be typed.
 
-- **Track**: its code, another one, start again, the channel that puts you back.
+- **Track**: its code, another one, day or night, start again, the channel that puts you back.
 - **Camera**: its angle, the lens in degrees, how much it bends, 4:3 or 16:9 (fpvNOW follows).
 - **Rates**: as Betaflight's *Actual* rates.
 - **Flight**: how much it shakes in its own prop wash, as when you catch a fall; 0 is none.
@@ -54,6 +55,7 @@ field it is for. NTSC is quicker than PAL, by about 4 to 6 ms from the stick to 
 - `game/main.gd`: a frame for each field of video. The steps since the last one each take the stick of their own moment; the camera shows the quad half a field on.
 - `game/track.gd`: field and course from the code. It throws away what cannot be flown: turns too tight, gates in each other's way.
 - `game/pilot.gd`: flies the racing line by the sticks alone, for the demo and the tests.
+- `game/world.gd`: what is seen of it, by day or night; `game/glow.gdshader`: the gates' light at night.
 - `game/lens.gdshader`: the lens, and the two propellers in the picture's corners.
 - `game/sounds.gd`: the motors, the air, knocks and gates, made at the start; from the speakers, not by the video's sound carrier.
 - `game/menu.gd`: the menu, by sticks or keys; `game/osd.gd` writes it.

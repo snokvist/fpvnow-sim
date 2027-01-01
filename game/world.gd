@@ -1,29 +1,32 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# A track as it is seen and flown into: the field, its gates, trees and flags. Few triangles and flat colours: analog video shows
+# A track as it is seen and flown into: the field, its gates, trees and flags; by day, or by night (night) with gates that glow. Few triangles and flat colours: analog video shows
 # no more, and the Deck decodes beside it.
 class_name World
 extends Node3D
 
 static var small := false # for a small board: the same colours and light, worked out at the corners of things, and shadows on the ground only, drawn once
-const SUN := Color(1.0, 0.95, 0.86)
-const SUN_IS := 1.1
+static var night := false
+# The sun and how bright it is, the light from all around, the haze, and the sky: on top, under the horizon, below
+const BY_DAY := {"sun": Color(1.0, 0.95, 0.86), "sun_is": 1.1, "day": Color(0.62, 0.70, 0.80), "day_is": 0.7, "haze": Color(0.72, 0.80, 0.88),
+	"top": Color(0.22, 0.42, 0.78), "low": Color(0.60, 0.68, 0.66), "bottom": Color(0.25, 0.3, 0.22)}
+const BY_NIGHT := {"sun": Color(0.62, 0.74, 1.0), "sun_is": 0.45, "day": Color(0.42, 0.52, 0.80), "day_is": 0.48, "haze": Color(0.17, 0.21, 0.34), # (a full moon, where the sun is)
+	"top": Color(0.03, 0.04, 0.10), "low": Color(0.12, 0.15, 0.22), "bottom": Color(0.02, 0.025, 0.03)}
 const SUN_AT := Vector3(-48, 35, 0) # degrees
-const DAY := Color(0.62, 0.70, 0.80)
-const DAY_IS := 0.7
-const HAZE := Color(0.72, 0.80, 0.88)
-const THICK := 0.0016
+const THICK := 0.0016 # the haze
 const SHADED := 224.0 # metres: what the shadows cover, around the middle
-const TOP := Color(0.22, 0.42, 0.78) # the sky's
-const LOW := Color(0.60, 0.68, 0.66) # ... under the horizon
-const BOTTOM := Color(0.25, 0.3, 0.22)
 
+var _lit: Dictionary = BY_NIGHT if night else BY_DAY
 var _track: Track
 var _shadows: Array[PackedVector2Array] = []
 var _boxes: Dictionary[Material, Array] = {} # those that never change: [size, where] of each
 var _parts: Array[MeshInstance3D] = [] # each gate's frame
-var _next := _paint(Color(1.0, 0.36, 0.05), 1.3)
-var _after := _paint(Color(1.0, 0.80, 0.25), 0.25)
-var _others := _paint(Color(0.16, 0.30, 0.62))
+var _next := _paint(Color(1.0, 0.30, 0.03), 1.8) if night else _paint(Color(1.0, 0.36, 0.05), 1.3)
+var _after := _paint(Color(0.95, 0.75, 0.10), 1.3) if night else _paint(Color(1.0, 0.80, 0.25), 0.25)
+var _others := _paint(Color(0.05, 0.30, 1.0), 1.2) if night else _paint(Color(0.16, 0.30, 0.62))
+var _glows: Array[MeshInstance3D] = [] # at night: each gate's light
+var _next_glow := _glow_of(Color(1.0, 0.30, 0.03))
+var _after_glow := _glow_of(Color(0.75, 0.58, 0.08))
+var _others_glow := _glow_of(Color(0.03, 0.18, 0.60))
 var _white := _paint(Color(0.92, 0.92, 0.94))
 var _dark := _paint(Color(0.07, 0.07, 0.09))
 
@@ -34,15 +37,15 @@ static func _v(c: Color) -> Vector3: # (linear)
 static func _way_to_sun() -> Vector3:
 	return Basis.from_euler(SUN_AT * PI / 180.0).z
 
-static func _small_paint(shader: Shader, more: Dictionary) -> ShaderMaterial:
+func _small_paint(shader: Shader, more: Dictionary) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = shader
-	more.merge({"to_sun": _way_to_sun(), "sun": _v(SUN) * SUN_IS, "ambient": _v(DAY) * DAY_IS, "haze": _v(HAZE), "thick": THICK})
+	more.merge({"to_sun": _way_to_sun(), "sun": _v(_lit.sun) * _lit.sun_is, "ambient": _v(_lit.day) * _lit.day_is, "haze": _v(_lit.haze), "thick": THICK})
 	for k: String in more:
 		m.set_shader_parameter(k, more[k])
 	return m
 
-static func _paint(c: Color, glow := 0.0) -> Material:
+func _paint(c: Color, glow := 0.0) -> Material:
 	if small:
 		var flat := _small_paint(preload("res://flat.gdshader"), {"paint": _v(c), "glow": _v(c) * glow * 0.5})
 		flat.set_meta("paint", Color(c, glow * 0.5))
@@ -57,13 +60,20 @@ static func _paint(c: Color, glow := 0.0) -> Material:
 		m.emission_energy_multiplier = glow * 0.5
 	return m
 
+static func _glow_of(c: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://glow.gdshader")
+	m.set_shader_parameter("colour", Vector3(c.r, c.g, c.b))
+	m.set_shader_parameter("middle", (Track.OPEN + Vector2.ONE * Track.FRAME) / 2)
+	return m
+
 func _init(t: Track) -> void:
 	_track = t
 	_light()
 	_field(t)
 	_gates(t)
 	_trees(t)
-	var pink := _paint(Color(0.95, 0.15, 0.35), 0.4)
+	var pink := _paint(Color(0.95, 0.15, 0.35), 1.2 if night else 0.4)
 	for f in t.flags:
 		_box(Vector3(0.12, 4.0, 0.12), Transform3D(Basis.IDENTITY, f + Vector3(0, 2, 0)), _dark, true)
 		_box(Vector3(0.9, 1.7, 0.06), Transform3D(Basis.IDENTITY, f + Vector3(0.5, 3.1, 0)), pink)
@@ -84,27 +94,37 @@ func _light() -> void:
 		return
 	var sun := DirectionalLight3D.new()
 	sun.rotation = SUN_AT * PI / 180.0
-	sun.light_energy = SUN_IS
-	sun.light_color = SUN
+	sun.light_energy = _lit.sun_is
+	sun.light_color = _lit.sun
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 90.0
 	add_child(sun)
 	var sky := ProceduralSkyMaterial.new()
-	sky.sky_top_color = TOP
-	sky.sky_horizon_color = HAZE
-	sky.ground_horizon_color = LOW
-	sky.ground_bottom_color = BOTTOM
+	sky.sky_top_color = _lit.top
+	sky.sky_horizon_color = _lit.haze
+	sky.ground_horizon_color = _lit.low
+	sky.ground_bottom_color = _lit.bottom
+	if night: # (the moon: brighter to look at than what it lights)
+		sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+		var moon := DirectionalLight3D.new()
+		moon.rotation = sun.rotation
+		moon.sky_mode = DirectionalLight3D.SKY_MODE_SKY_ONLY
+		moon.light_color = Color(0.85, 0.88, 0.95)
+		moon.light_angular_distance = 1.6
+		sky.sun_angle_max = 7.0
+		sky.sun_curve = 0.03
+		add_child(moon)
 	var e := Environment.new()
 	e.background_mode = Environment.BG_SKY
 	e.sky = Sky.new()
 	e.sky.sky_material = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = DAY
-	e.ambient_light_energy = DAY_IS
+	e.ambient_light_color = _lit.day
+	e.ambient_light_energy = _lit.day_is
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED # (nothing here shines)
 	e.fog_enabled = true
-	e.fog_light_color = HAZE
+	e.fog_light_color = _lit.haze
 	e.fog_density = THICK
 	e.fog_sky_affect = 0.0
 	var w := WorldEnvironment.new()
@@ -120,7 +140,7 @@ func _dome() -> void:
 	for h: float in HIGH:
 		for i in ROUND + 1:
 			var d := Vector3(0, 0, -1).rotated(Vector3.RIGHT, deg_to_rad(h)).rotated(Vector3.UP, TAU * i / ROUND)
-			var c := TOP.lerp(HAZE, pow(1.0 - d.y, 4.0)) if h >= 0.0 else BOTTOM.lerp(LOW, pow(1.0 + d.y, 30.0))
+			var c: Color = _lit.top.lerp(_lit.haze, pow(1.0 - d.y, 4.0)) if h >= 0.0 else _lit.bottom.lerp(_lit.low, pow(1.0 + d.y, 30.0))
 			s.set_color(c)
 			s.add_vertex(d * 10.0)
 	for j in HIGH.size() - 1:
@@ -139,7 +159,7 @@ func _dome() -> void:
 	add_child(sky)
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = HAZE
+	e.background_color = _lit.haze
 	var w := WorldEnvironment.new()
 	w.environment = e
 	add_child(w)
@@ -196,7 +216,7 @@ static func _on_screen(c: Vector3) -> Vector3:
 # are in a small picture, two for each cell: as they are in the shade, and (the fourth) how the sun meets them
 func _small_field(t: Track) -> void:
 	const N := Track.SIDE - 1
-	var day := _v(DAY) * DAY_IS
+	var day: Vector3 = _v(_lit.day) * _lit.day_is
 	var way := _way_to_sun()
 	# (each of some hundred shades worked out once: 51 200 triangles take long for a small processor)
 	const SHADES := 255
@@ -231,7 +251,7 @@ func _small_field(t: Track) -> void:
 	var colours := Image.create_from_data(2 * N, N, false, Image.FORMAT_RGBA8, bytes)
 	var usual := _v(Color(0.24, 0.365, 0.14))
 	var m := _small_paint(preload("res://ground.gdshader"), {"across": SHADED, "cells": ImageTexture.create_from_image(colours), "half_field": Track.HALF, "cell": Track.CELL,
-		"usual": usual.y * day.y, "haze_seen": _on_screen(_v(HAZE)), "sun_adds": _on_screen(usual * _v(SUN) * SUN_IS) / _on_screen(usual * day)})
+		"usual": usual.y * day.y, "haze_seen": _on_screen(_v(_lit.haze)), "sun_adds": _on_screen(usual * _v(_lit.sun) * _lit.sun_is) / _on_screen(usual * day)})
 	_shadow_map.call_deferred(m) # (once all of them are known)
 	t.coarser() # (the colours are of the ground as it was: so its hills look the same)
 	const EACH := 40 # cells
@@ -366,6 +386,8 @@ func _gates(t: Track) -> void:
 					bars.append([b[0], at])
 		frame.call(g.pos, true)
 		_parts.append(_joined(bars, [], _others))
+		if night:
+			_glow(t, Transform3D(turn, g.pos))
 		var foot := g.pos.y - O.y / 2 - F
 		if g.kind == Track.Kind.TOWER:
 			frame.call(g.pos + Vector3(0, (-1 if g.top else 1) * (O.y + F), 0), false)
@@ -385,6 +407,35 @@ func show_next(next: int) -> void:
 	for i in _parts.size():
 		var m := _next if i == next else _after if i == (next + 1) % _parts.size() else _others
 		_parts[i].material_override = m
+		if night:
+			_glows[i].material_override = _next_glow if m == _next else _after_glow if m == _after else _others_glow
+
+# What glow.gdshader lights: a sheet before and behind the gate for its halo, and the grass around it, each triangle with its own colour
+func _glow(t: Track, gate: Transform3D) -> void:
+	const AROUND := 1.6 # (the shader's)
+	const FAR := 9.0
+	var v := PackedVector3Array()
+	var c := PackedColorArray()
+	var to := Track.OPEN / 2 + Vector2.ONE * (Track.FRAME + AROUND)
+	for z: float in [-1.0, 1.0]:
+		for p: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			v.append(Vector3(p.x * to.x, p.y * to.y, z * (Track.FRAME / 2 + 0.01)))
+			c.append(Color.WHITE)
+	var back := gate.affine_inverse()
+	var first := Vector2i(((Vector2(gate.origin.x, gate.origin.z) - Vector2.ONE * (FAR + to.x) + Vector2.ONE * Track.HALF) / Track.CELL).floor())
+	var cells := ceili(2 * (FAR + to.x) / Track.CELL) + 1
+	for j in range(first.y, first.y + cells):
+		for i in range(first.x, first.x + cells):
+			for tri: Array in [[Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)], [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]]:
+				var grass := Color(_grass((i + j) % 2, _tint(i, j, tri[1].y)), 0.0)
+				for k: Vector2i in tri:
+					v.append(back * Vector3((i + k.x) * Track.CELL - Track.HALF, t.corner(i + k.x, j + k.y), (j + k.y) * Track.CELL - Track.HALF))
+					c.append(grass)
+	var all := _mesh({Mesh.ARRAY_VERTEX: v, Mesh.ARRAY_COLOR: c})
+	all.transform = gate
+	all.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_glows.append(all)
+	add_child(all)
 
 func _trees(t: Track) -> void:
 	var crown := CylinderMesh.new()

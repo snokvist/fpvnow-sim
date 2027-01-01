@@ -121,7 +121,7 @@ func set_lens(fov: float, warp: float, wide: bool, lines: int) -> void:
 	var to := Vector2(0.90, shape - 0.24)
 	var a := angle_at(to.length(), edge, straight)
 	to = to.normalized() * sin(a)
-	for u: Array in [["shape", shape], ["edge", edge], ["straight", straight], ["room", room], ["far", far], ["prop", Vector3(to.x, to.y, cos(a)) * 1.95]]:
+	for u: Array in [["shape", shape], ["edge", edge], ["straight", straight], ["room", room], ["far", far], ["lit", 0.3 if World.night else 1.0], ["prop", Vector3(to.x, to.y, cos(a)) * 1.95]]:
 		_lens.set_shader_parameter(u[0], u[1])
 		_still_as.set_shader_parameter(u[0], u[1])
 	_still.size = size

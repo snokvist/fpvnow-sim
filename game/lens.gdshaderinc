@@ -9,6 +9,7 @@ uniform vec2 room = vec2(2.0);   // how far the world's picture goes, to each si
 uniform vec3 prop;               // the right propeller's middle, in its radii: right, down, ahead
 uniform vec2 turned;             // each one, in turns
 uniform float swept = 0.0;       // turns while the shutter is open
+uniform float lit = 1.0;         // less by night
 
 const float BLADES = 3.0;
 const float LEAN = 0.17; // the camera's, over the propellers, radians
@@ -82,7 +83,7 @@ vec4 carried(vec2 p) {
 			vec3 made = of_motor ? vec3(0.23, 0.23, 0.26) : vec3(0.15, 0.155, 0.17);
 			if (of_motor && q.z < -0.20 && q.z > -0.235)
 				made = vec3(0.85, 0.36, 0.09); // (a ring, as the blades' tips)
-			return vec4(made * (0.45 + 0.9 * sun) + 0.10 * rim, 1.0) * seen;
+			return vec4((made * (0.45 + 0.9 * sun) + 0.10 * rim) * lit, 1.0) * seen;
 		}
 	}
 	return vec4(0.0);
@@ -106,7 +107,7 @@ vec4 blades(vec2 p) {
 			float s = max(swept, 0.002 / max(d, 0.1));
 			float blade = (covered(a + s / 2.0, h) - covered(a - s / 2.0, h)) / s * clamp((1.0 - d) / blur + 0.5, 0.0, 1.0) * 0.92;
 			vec4 c = vec4(mix(vec3(0.20, 0.19, 0.22), vec3(1.0, 0.42, 0.10), clamp((d - 0.86) / blur + 0.5, 0.0, 1.0)), 1.0) * blade;
-			return mix(c, vec4(vec3(0.30 + 0.45 * clamp(1.0 - d / 0.10, 0.0, 1.0)), 1.0), clamp((0.17 - d) / blur + 0.5, 0.0, 1.0));
+			return mix(c, vec4(vec3(0.30 + 0.45 * clamp(1.0 - d / 0.10, 0.0, 1.0)), 1.0), clamp((0.17 - d) / blur + 0.5, 0.0, 1.0)) * vec4(vec3(lit), 1.0);
 		}
 	}
 	return vec4(0.0);
