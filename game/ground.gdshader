@@ -5,7 +5,7 @@ render_mode unshaded, shadows_disabled, fog_disabled;
 
 #include "res://flat.gdshaderinc"
 
-uniform sampler2D shadows : filter_linear, repeat_disable;
+uniform sampler2D shadows : hint_default_black, filter_linear_mipmap, repeat_disable;
 uniform float across; // metres that they cover, around the middle
 varying vec3 dark;   // in the shadow
 varying vec3 bright; // in the sun

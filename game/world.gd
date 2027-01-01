@@ -153,7 +153,9 @@ func _throw(points: PackedVector3Array, t: Track) -> void:
 			return
 	_shadows.append(Geometry2D.convex_hull(flat))
 
-func _shadow_map() -> Texture2D:
+# Drawn by the graphics chip, then kept as a texture with smaller ones of it for what is far off: read as it was drawn, one shadow far away took
+# a Mali longer than all the rest of the picture
+func _shadow_map(field: ShaderMaterial) -> void:
 	const PX := 2048
 	var v := SubViewport.new()
 	v.size = Vector2i(PX, PX)
@@ -167,7 +169,12 @@ func _shadow_map() -> Texture2D:
 				all.draw_colored_polygon(Transform2D(0.0, Vector2.ONE * PX / SHADED, 0.0, Vector2.ONE * PX / 2.0) * s, Color.WHITE))
 	v.add_child(all)
 	add_child(v)
-	return v.get_texture()
+	await RenderingServer.frame_post_draw
+	var i := v.get_texture().get_image()
+	v.queue_free()
+	i.convert(Image.FORMAT_R8)
+	i.generate_mipmaps()
+	field.set_shader_parameter("shadows", ImageTexture.create_from_image(i))
 
 func _field(t: Track) -> void:
 	var s := SurfaceTool.new()
@@ -190,7 +197,9 @@ func _field(t: Track) -> void:
 	mesh.name = "Field"
 	mesh.mesh = s.commit()
 	if small:
-		mesh.material_override = _small_paint(preload("res://ground.gdshader"), {"shadows": _shadow_map(), "across": SHADED})
+		var m := _small_paint(preload("res://ground.gdshader"), {"across": SHADED})
+		mesh.material_override = m
+		_shadow_map.call_deferred(m) # (once all of them are known)
 	else:
 		var m := StandardMaterial3D.new()
 		m.vertex_color_use_as_albedo = true

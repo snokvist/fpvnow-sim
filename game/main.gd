@@ -316,7 +316,9 @@ func _notification(what: int) -> void:
 func _window() -> void:
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.visible = DisplayServer.get_name() != "offscreen" # (nobody would see it)
+	if DisplayServer.get_name() == "offscreen": # (nobody would see it)
+		box.hide()
+		get_window().size = Vector2i(16, 16)
 	add_child(box)
 	_fit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var screen := TextureRect.new()

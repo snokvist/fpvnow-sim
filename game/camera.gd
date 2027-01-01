@@ -22,6 +22,7 @@ var _cover := MeshInstance3D.new()
 var _covered := [] # (what it was made for)
 var _turned := Vector2(0.1, 0.27)
 var wide_most := 1920.0 # of the straight picture, pixels
+var _full := Vector2()
 
 func _init(for_small := false) -> void:
 	small = for_small
@@ -211,25 +212,29 @@ func spin(left: float, right: float, dt: float) -> void:
 	m.set_shader_parameter("turned", _turned)
 	m.set_shader_parameter("swept", (left + right) / 2 * FULL / 1000.0) # (open for a millisecond)
 
-# For --speed: what it draws now (kind -1), or that with less or more; "": there is no such kind
+# For --speed: what it draws now (kind -1), or that with more or less; "": there is no such kind
 func lighter(kind: int) -> String:
 	var w: World = _world.get_children().filter(func(n: Node) -> bool: return n is World)[0]
 	if not small and kind > 0:
 		return ""
+	if kind == -1:
+		_full = _world.size
 	match kind:
-		1: _world.scaling_3d_scale = 0.7
-		2: _world.msaa_3d = Viewport.MSAA_2X
+		1: _world.size = Vector2i(_full * 0.7)
+		2: _world.size = Vector2i(_full * 0.52)
 		3:
-			_world.scaling_3d_scale = 1.0
+			_world.size = Vector2i(_full * 0.7)
+			_world.msaa_3d = Viewport.MSAA_2X
+		4:
 			_world.msaa_3d = Viewport.MSAA_DISABLED
 			_blades.hide()
-		4: _still_on.hide()
-		5: osd.hide()
-		6: w.show_part("Trees", false)
-		7: w.show_part("Sky", false)
-		8: w.show_part("Field", false)
-		9: w.hide()
-		10: _bent.hide()
-		11: return ""
-	return ["as it is on a PC" if not small else "small", "the world at 70 %", "... and smoothed edges", "the first, without the propellers", "... nor motors and arms", "... nor text",
-		"... nor trees", "... nor sky", "... nor field", "... nor anything", "... nor the lens"][maxi(kind, 0)] + " (%d x %d)" % [_world.size.x * _world.scaling_3d_scale, _world.size.y * _world.scaling_3d_scale]
+		5: _still_on.hide()
+		6: osd.hide()
+		7: w.show_part("Trees", false)
+		8: w.show_part("Sky", false)
+		9: w.show_part("Field", false)
+		10: w.hide()
+		11: _bent.hide()
+		12: return ""
+	return ["as it is on a PC" if not small else "small", "the world at 70 %", "the world at 52 %", "70 %, smoothed edges", "70 %, without the propellers", "... nor motors and arms",
+		"... nor text", "... nor trees", "... nor sky", "... nor field", "... nor anything", "... nor the lens"][maxi(kind, 0)] + " (%d x %d)" % [_world.size.x, _world.size.y]

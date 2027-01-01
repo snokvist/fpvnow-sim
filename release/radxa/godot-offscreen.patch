@@ -1,6 +1,39 @@
+diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/drivers/gles3/shaders/scene.glsl b/drivers/gles3/shaders/scene.glsl
+--- a/drivers/gles3/shaders/scene.glsl	2027-01-01 02:19:57.704059148 +0100
++++ b/drivers/gles3/shaders/scene.glsl	2027-01-01 02:19:57.710485137 +0100
+@@ -1986,9 +1986,14 @@
+ 	uint fog_ba = packHalf2x16(fog.ba);
+ #endif // !FOG_DISABLED
+ 
++#if defined(MODE_UNSHADED) && defined(FOG_DISABLED)
++#define AS_IT_IS // (fpvNOW Sim: no light and no fog: the colour goes out as the material has it, not to linear and back)
++#endif
++#ifndef AS_IT_IS
+ 	// Convert colors to linear
+ 	albedo = srgb_to_linear(albedo);
+ 	emission = srgb_to_linear(emission);
++#endif
+ 	// TODO Backlight and transmittance when used
+ #ifndef MODE_UNSHADED
+ 	vec3 f0 = F0(metallic, specular, albedo);
+@@ -2341,12 +2346,14 @@
+ 	frag_color.rgb = mix(frag_color.rgb, fog.rgb, fog.a);
+ #endif // !FOG_DISABLED
+ 
++#ifndef AS_IT_IS
+ 	// Tonemap before writing as we are writing to an sRGB framebuffer
+ 	frag_color.rgb *= exposure;
+ #ifdef APPLY_TONEMAPPING
+ 	frag_color.rgb = apply_tonemapping(frag_color.rgb, white);
+ #endif
+ 	frag_color.rgb = linear_to_srgb(frag_color.rgb);
++#endif // !AS_IT_IS
+ 
+ #else // !BASE_PASS
+ 	frag_color = vec4(0.0, 0.0, 0.0, alpha);
 diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/platform/linuxbsd/display_server_offscreen.cpp b/platform/linuxbsd/display_server_offscreen.cpp
 --- a/platform/linuxbsd/display_server_offscreen.cpp	1970-01-01 01:00:00.000000000 +0100
-+++ b/platform/linuxbsd/display_server_offscreen.cpp	2027-01-01 02:16:08.058935490 +0100
++++ b/platform/linuxbsd/display_server_offscreen.cpp	2027-01-01 02:19:57.708994315 +0100
 @@ -0,0 +1,81 @@
 +/* See display_server_offscreen.h */
 +#include "display_server_offscreen.h"
@@ -85,7 +118,7 @@ diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/platform/li
 +#endif
 diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/platform/linuxbsd/display_server_offscreen.h b/platform/linuxbsd/display_server_offscreen.h
 --- a/platform/linuxbsd/display_server_offscreen.h	1970-01-01 01:00:00.000000000 +0100
-+++ b/platform/linuxbsd/display_server_offscreen.h	2027-01-01 02:16:08.058893151 +0100
++++ b/platform/linuxbsd/display_server_offscreen.h	2027-01-01 02:19:57.708971553 +0100
 @@ -0,0 +1,27 @@
 +/* A display that is none, for a board with no desktop: OpenGL ES straight on the graphics chip's render node, nothing on a screen.
 +   What is drawn is drawn in viewports, and whoever wants it takes it from there. (fpvNOW Sim; to Godot's licence, MIT) */
@@ -115,8 +148,8 @@ diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/platform/li
 +
 +#endif
 diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/platform/linuxbsd/os_linuxbsd.cpp b/platform/linuxbsd/os_linuxbsd.cpp
---- a/platform/linuxbsd/os_linuxbsd.cpp	2027-01-01 02:16:08.027415490 +0100
-+++ b/platform/linuxbsd/os_linuxbsd.cpp	2027-01-01 02:16:08.047391445 +0100
+--- a/platform/linuxbsd/os_linuxbsd.cpp	2027-01-01 02:19:57.702445149 +0100
++++ b/platform/linuxbsd/os_linuxbsd.cpp	2027-01-01 02:19:57.706526751 +0100
 @@ -39,6 +39,8 @@
  #include "servers/display_server.h"
  #include "servers/rendering_server.h"
@@ -138,8 +171,8 @@ diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/platform/li
  #ifdef SOWRAP_ENABLED
  #ifdef DEBUG_ENABLED
 diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/platform/linuxbsd/SCsub b/platform/linuxbsd/SCsub
---- a/platform/linuxbsd/SCsub	2027-01-01 02:16:08.023620797 +0100
-+++ b/platform/linuxbsd/SCsub	2027-01-01 02:16:08.046028750 +0100
+--- a/platform/linuxbsd/SCsub	2027-01-01 02:19:57.701917836 +0100
++++ b/platform/linuxbsd/SCsub	2027-01-01 02:19:57.705605922 +0100
 @@ -8,6 +8,7 @@
  common_linuxbsd = [
      "crash_handler_linuxbsd.cpp",
