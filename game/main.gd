@@ -287,9 +287,11 @@ func _write() -> void:
 func _send() -> void:
 	if not link.is_there() and not _speed.on and (_shots.is_empty() or not RenderingServer.render_loop_enabled):
 		return
+	# (the X server is asked, which takes its time where the cores are busy: so not each time, but at once where the last frame was not drawn)
+	var ask := _sending or _minimised or Engine.get_process_frames() % 16 == 0
 	if not _sending:
 		_send_drawn()
-	if Engine.get_process_frames() % 16 == 0: # (the X server is asked, which takes its time where the cores are busy)
+	if ask:
 		_minimised = not DisplayServer.window_can_draw()
 	if _minimised: # (minimised, or behind others: Godot draws nothing by itself; and then this frame, not the last one)
 		cam.eye.force_update_transform()
