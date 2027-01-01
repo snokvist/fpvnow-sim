@@ -39,7 +39,7 @@ quad's and hands back the sticks of an ExpressLRS radio, heard over the air or b
 
 ## Where it stands
 
-fpvNOW's half is in its `main` (snokvist/fpvNOW#68, merged 2026-12-27); no release of fpvNOW has it yet (v0.2.0 does not).
+fpvNOW has its half since v0.3.0 (snokvist/fpvNOW#68), and its package has the game.
 
 Flown on a PC (Radeon 760M: a frame takes 6 to 10 ms) with a real receiver on ttyACM. Still to be tried, in this order:
 
