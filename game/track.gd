@@ -122,6 +122,10 @@ func coarser() -> void:
 			var v := float(j - b) / n
 			var at := func(x: int, y: int) -> float: return was[(b + y * n) * SIDE + a + x * n]
 			_heights[j * SIDE + i] = at.call(0, 0) * (1 - u - v) + at.call(1, 0) * u + at.call(0, 1) * v if u + v <= 1.0 else at.call(1, 1) * (u + v - 1) + at.call(0, 1) * (1 - u) + at.call(1, 0) * (1 - v)
+	start.y = height(start.x, start.z) + 0.05 # (what stands on it, as _finish has it)
+	antenna.y = height(antenna.x, antenna.z) + 2.0
+	for i in flags.size():
+		flags[i].y = height(flags[i].x, flags[i].z)
 
 # The ground as it is drawn: each cell two triangles
 func height(x: float, z: float) -> float:

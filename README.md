@@ -10,7 +10,7 @@ git clone https://github.com/snokvist/fpvnow-sim && cd fpvnow-sim
 ```
 
 Then pick **Sim** in fpvNOW's menu (or start it with `--sim`); which of the two starts first does not matter. It needs Linux on x86-64, cmake, a C++20 compiler,
-python3 and curl; `run.sh` gets Godot 4.5.1 by itself. Until your radio is heard, the game flies by itself.
+python3, curl and the headers of EGL, OpenGL ES and GBM (Debian, Ubuntu: libegl-dev, libgles-dev, libgbm-dev); `run.sh` gets Godot 4.5.1 by itself. Until your radio is heard, the game flies by itself.
 
 **Take the battery out of your real quad first:** bound to the same radio, it arms with this one.
 
@@ -57,7 +57,7 @@ field it is for. NTSC is quicker than PAL, by about 4 to 6 ms from the stick to 
 
 With `--plain` (fpvNOW starts it so on a board without a desktop, such as a Radxa Zero 3W) the game sends its camera's picture as it is, with no radio signal: no breaking up, no
 tearing. It also draws the same world with far less: the light at the corners of things, shadows drawn once into the ground, motors and arms drawn once, a grid for the lens, larger triangles. `--small`
-shows that on a PC; `--speed` measures how fast a computer draws, with one thing less after the other. PAL is the default there: 50 pictures a second, not 60. Godot itself needs a small
+shows that on a PC. The sun itself is not in its sky, and *Signal range* in the menu does nothing there; `--speed` measures how fast a computer draws, with one thing less after the other. PAL is the default there: 50 pictures a second, not 60. Godot itself needs a small
 addition, to draw without a desktop: `release/radxa/`.
 
 ## Licence

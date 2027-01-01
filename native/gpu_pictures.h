@@ -56,6 +56,8 @@ public:
   bool put(GLuint id, int64_t began, bool wait) {
     if (_failed || !_w)
       return false;
+    while (gl.GetError() != GL_NO_ERROR) { // (Godot's own, if any: not the copy's)
+    }
     const int w = _w, h = _h;
     const int n = _next;
     _next = (_next + 1) % kSlots;
@@ -70,8 +72,12 @@ public:
       gl.Enable(GL_SCISSOR_TEST);
     const EGLSyncKHR fence = wait ? EGL_NO_SYNC_KHR : _create_sync(_display, EGL_SYNC_FENCE_KHR, nullptr);
     fence == EGL_NO_SYNC_KHR ? gl.Finish() : gl.Flush();
-    if (const GLenum e = gl.GetError(); e != GL_NO_ERROR)
-      return fail("OpenGL ES refuses the copy: " + std::to_string(e));
+    if (const GLenum e = gl.GetError(); e != GL_NO_ERROR) { // (this one is left out; the next one tries again)
+      if (fence != EGL_NO_SYNC_KHR)
+        _destroy_sync(_display, fence);
+      problem = "OpenGL ES refuses the copy: " + std::to_string(e);
+      return false;
+    }
     if (wait)
       return true;
     if (!_waiter.joinable())
