@@ -1,7 +1,15 @@
 diff -ruN a/drivers/alsa/audio_driver_alsa.cpp b/drivers/alsa/audio_driver_alsa.cpp
---- a/drivers/alsa/audio_driver_alsa.cpp	2027-01-01 05:38:44.387482937 +0100
-+++ b/drivers/alsa/audio_driver_alsa.cpp	2027-01-01 05:38:44.388507939 +0100
-@@ -234,9 +234,19 @@
+--- a/drivers/alsa/audio_driver_alsa.cpp	2027-01-01 09:25:30.676498118 +0100
++++ b/drivers/alsa/audio_driver_alsa.cpp	2027-01-01 09:25:30.677345641 +0100
+@@ -195,6 +195,7 @@
+ 
+ void AudioDriverALSA::thread_func(void *p_udata) {
+ 	AudioDriverALSA *ad = static_cast<AudioDriverALSA *>(p_udata);
++	uint64_t reopened = 0; // when the card was opened again
+ 
+ 	while (!ad->exit_thread.is_set()) {
+ 		ad->lock();
+@@ -234,9 +235,24 @@
  			} else {
  				wrote = snd_pcm_recover(ad->pcm_handle, wrote, 0);
  				if (wrote < 0) {
@@ -9,10 +17,14 @@ diff -ruN a/drivers/alsa/audio_driver_alsa.cpp b/drivers/alsa/audio_driver_alsa.
 -					ad->active.clear();
 -					ad->exit_thread.set();
 +					// Linux stops an HDMI sound card when the screen changes its mode or is plugged in, to have it opened again.
-+					fprintf(stderr, "ALSA: %s: opening it again\n", snd_strerror(wrote));
 +					todo = 0; // (what was to be written is late, and its buffer may get another size)
 +					ad->finish_output_device();
-+					while (!ad->exit_thread.is_set() && ad->init_output_device() != OK) {
++					bool wait = reopened && OS::get_singleton()->get_ticks_msec() - reopened < 5000; // (that did not help)
++					if (!wait) {
++						fprintf(stderr, "ALSA: %s: opening it again\n", snd_strerror(wrote));
++					}
++					while (!ad->exit_thread.is_set() && (wait || ad->init_output_device() != OK)) {
++						wait = false;
 +						ad->stop_counting_ticks();
 +						ad->unlock();
 +						for (int i = 0; i < 20 && !ad->exit_thread.is_set(); i++) {
@@ -21,6 +33,7 @@ diff -ruN a/drivers/alsa/audio_driver_alsa.cpp b/drivers/alsa/audio_driver_alsa.
 +						ad->lock();
 +						ad->start_counting_ticks();
 +					}
++					reopened = OS::get_singleton()->get_ticks_msec();
  				}
  			}
  		}
