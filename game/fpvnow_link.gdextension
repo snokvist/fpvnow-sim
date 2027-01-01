@@ -4,3 +4,4 @@ compatibility_minimum = "4.5"
 
 [libraries]
 linux.x86_64 = "res://bin/libfpvnow_link.so"
+linux.arm64 = "res://bin/libfpvnow_link.arm64.so"

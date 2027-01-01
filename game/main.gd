@@ -30,6 +30,7 @@ var _seen := Flight.new() # what the camera shows: a little later than `flight`,
 var _fit := AspectRatioContainer.new()
 var _shots: Array[float] = []
 var _shot_file := ""
+var _speed := Speed.new() # (--speed: how fast this computer draws it)
 var _ball := SphereShape3D.new()
 var _ask := PhysicsShapeQueryParameters3D.new()
 var _status := Label.new()
@@ -44,6 +45,9 @@ func _ready() -> void:
 			"--ntsc": s.put_once("ntsc", true)
 			"--pal": s.put_once("ntsc", false)
 			"--demo": demo = true
+			"--speed":
+				_speed.begin(cam)
+				demo = true
 			"--by-fpvnow" when DisplayServer.get_name() == "X11": # (fpvNOW started it, and shows the picture: no window beside it, to take the keys)
 				FpvLink.withdraw(DisplayServer.window_get_native_handle(DisplayServer.DISPLAY_HANDLE), DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE))
 			"--shots" when i + 2 < a.size():
@@ -116,12 +120,12 @@ func again() -> void:
 
 func _process(delta: float) -> void:
 	# the field that has just begun sets the time: so the picture moves evenly, whatever the frames took
-	var dt := delta if _shots.is_empty() else 0.02
+	var dt := delta if _shots.is_empty() and not _speed.on else 0.02
 	var fields := link.wait_field() if link.is_there() else 0
 	if fields > 0:
 		dt = fields * _field()
 	dt = minf(dt, 0.1)
-	Engine.max_fps = 0 if fields > 0 or not _shots.is_empty() else 60
+	Engine.max_fps = 0 if fields > 0 or not _shots.is_empty() or _speed.on else 60
 	if not _shots.is_empty() and not link.is_there(): # (only what is kept, and a few before it, is drawn)
 		RenderingServer.render_loop_enabled = _t > _shots[0] - 0.1
 	_fly(dt)
@@ -262,7 +266,7 @@ func _write() -> void:
 		flight.vel.length() * 3.6, flight.pos.y - track.height(flight.pos.x, flight.pos.z)]
 
 func _send() -> void:
-	if not link.is_there() and (_shots.is_empty() or not RenderingServer.render_loop_enabled):
+	if not link.is_there() and not _speed.on and (_shots.is_empty() or not RenderingServer.render_loop_enabled):
 		return
 	if not _sending:
 		_send_drawn()
@@ -276,9 +280,12 @@ func _send_drawn() -> void:
 	_sending = false
 	if _shots.is_empty() and link.texture(RenderingServer.texture_get_native_handle(RenderingServer.viewport_get_texture(cam.get_viewport_rid())), cam.size):
 		return
+	var before := Time.get_ticks_usec()
 	var i := cam.get_texture().get_image()
 	if i == null:
 		return
+	if _speed.on and not _speed.drawn(Time.get_ticks_usec() - before):
+		get_tree().quit()
 	i.convert(Image.FORMAT_RGBA8)
 	link.picture(i)
 	if not _shots.is_empty() and _t >= _shots[0]:

@@ -111,3 +111,13 @@ func spin(left: float, right: float, dt: float) -> void:
 	_turned = Vector2(fmod(_turned.x + left * FULL * dt, 1.0), fmod(_turned.y + right * FULL * dt, 1.0))
 	_lens.set_shader_parameter("turned", _turned)
 	_lens.set_shader_parameter("swept", (left + right) / 2 * FULL / 1000.0) # (open for a millisecond)
+
+# For --speed: less and less to draw. What there is now (-1), or "" when there is no such kind
+func lighter(kind: int) -> String:
+	match kind:
+		1: _world.msaa_3d = Viewport.MSAA_DISABLED
+		2: _world.scaling_3d_scale = 0.75
+		3: _world.scaling_3d_scale = 0.5
+		-1: pass
+		_: return ""
+	return "%d x %d at %.0f %%, %s" % [_world.size.x, _world.size.y, 100 * _world.scaling_3d_scale, "smoothed edges" if _world.msaa_3d else "plain edges"]
