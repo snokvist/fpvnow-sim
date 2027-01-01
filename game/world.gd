@@ -398,6 +398,8 @@ func _gates(t: Track) -> void:
 		var frame := func(middle: Vector3, painted: bool) -> void:
 			for b: Array in [[Vector3(O.x + 2 * F, F, F), Vector3(0, (O.y + F) / 2, 0)], [Vector3(O.x + 2 * F, F, F), Vector3(0, -(O.y + F) / 2, 0)],
 					[Vector3(F, O.y, F), Vector3((O.x + F) / 2, 0, 0)], [Vector3(F, O.y, F), Vector3(-(O.x + F) / 2, 0, 0)]]:
+				if not painted and b[1].y * (1 if g.top else -1) > 0: # (a tower's two share the bar between them)
+					continue
 				var at := Transform3D(turn, middle + turn * b[1])
 				_box(b[0], at, _white, true, not painted)
 				if painted:
@@ -434,12 +436,13 @@ static func in_the_way(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3)
 			continue
 		if out.is_empty():
 			out = _met(space, b, a) # (where it comes out again: the same from the other end)
-		db += thing.get_meta("db") * into[thing].distance_to(out.get(thing, b))
+		db += thing.get_meta("db") * into[thing].distance_to(out.get(thing, into[thing])) # (not met from there: only just touched)
 	return minf(db, 30.0) # (some of it always finds a way)
 
 static func _met(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> Dictionary: # what, and where
 	var met := {}
 	var ray := PhysicsRayQueryParameters3D.create(a, b)
+	ray.hit_from_inside = true # (the quad in a crown: met where it is)
 	var but: Array[RID] = []
 	for i in 12:
 		var h := space.intersect_ray(ray)
