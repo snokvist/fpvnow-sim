@@ -6,6 +6,8 @@ shader_type canvas_item;
 
 #include "res://lens.gdshaderinc"
 
+uniform sampler2D still : filter_nearest; // the motors and arms: drawn once (lens_still.gdshader), as dark to the edges as they are to be
+
 vec3 world(sampler2D from, vec2 way, float r) {
 	float to = tan(min(angle_at(r), 1.45));
 	return texture(from, 0.5 + 0.5 * way * to / room).rgb;
@@ -18,9 +20,9 @@ void fragment() {
 	float soft = 0.0035 * r * r;
 	vec3 c = 0.4 * world(TEXTURE, way, r) + 0.3 * world(TEXTURE, way, r - soft) + 0.3 * world(TEXTURE, way, r + soft);
 
-	vec4 over = carried(p);
-	c = c * (1.0 - over.a) + over.rgb;
+	float dark = darker(p);
+	vec4 over = texture(still, UV);
+	c = c * dark * (1.0 - over.a) + over.rgb;
 	over = blades(p);
-	c = c * (1.0 - over.a) + over.rgb;
-	COLOR = vec4(c * darker(p), 1.0);
+	COLOR = vec4(c * (1.0 - over.a) + over.rgb * dark, 1.0);
 }

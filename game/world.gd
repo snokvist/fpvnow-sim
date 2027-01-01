@@ -19,9 +19,8 @@ const BOTTOM := Color(0.25, 0.3, 0.22)
 
 var _track: Track
 var _shadows: Array[PackedVector2Array] = []
-var _boxes := [] # small: [size, where] of those that never change, and their colours
-var _box_colours := []
-var _parts: Array[Array] = [] # each gate's meshes
+var _boxes: Dictionary[Material, Array] = {} # those that never change: [size, where] of each
+var _parts: Array[MeshInstance3D] = [] # each gate's frame
 var _next := _paint(Color(1.0, 0.36, 0.05), 1.3)
 var _after := _paint(Color(1.0, 0.80, 0.25), 0.25)
 var _others := _paint(Color(0.16, 0.30, 0.62))
@@ -64,19 +63,17 @@ func _init(t: Track) -> void:
 	_field(t)
 	_gates(t)
 	_trees(t)
+	var pink := _paint(Color(0.95, 0.15, 0.35), 0.4)
 	for f in t.flags:
 		_box(Vector3(0.12, 4.0, 0.12), Transform3D(Basis.IDENTITY, f + Vector3(0, 2, 0)), _dark, true)
-		_box(Vector3(0.9, 1.7, 0.06), Transform3D(Basis.IDENTITY, f + Vector3(0.5, 3.1, 0)), _paint(Color(0.95, 0.15, 0.35), 0.4))
+		_box(Vector3(0.9, 1.7, 0.06), Transform3D(Basis.IDENTITY, f + Vector3(0.5, 3.1, 0)), pink)
 	_box(Vector3(0.9, 0.08, 0.9), Transform3D(Basis.looking_at(t.start_dir), t.start - Vector3(0, 0.05, 0)), _paint(Color(0.45, 0.46, 0.48)))
 	# where the pilot stands, with the receiver's two antennas
 	_box(Vector3(0.5, 1.6, 0.4), Transform3D(Basis.IDENTITY, t.antenna - Vector3(0, 1.2, 0)), _paint(Color(0.2, 0.25, 0.3)), true)
 	_box(Vector3(2.6, 0.1, 2.6), Transform3D(Basis.IDENTITY, t.antenna + Vector3(0, 0.6, 1.2)), _white)
 	for x in [-1.2, 1.2]:
 		_box(Vector3(0.08, 2.8, 0.08), Transform3D(Basis.IDENTITY, t.antenna + Vector3(x, -0.8, 2.4)), _dark, true)
-	if small:
-		var all := _joined(_boxes, _box_colours)
-		all.material_override = _small_paint(preload("res://flat.gdshader"), {"by_corner": true})
-		add_child(all)
+	_put_boxes()
 
 func show_part(part: String, on: bool) -> void:
 	get_node(part).visible = on
@@ -268,8 +265,21 @@ static func _mesh(what: Dictionary) -> MeshInstance3D:
 	i.mesh = mesh
 	return i
 
-# small: many boxes in one (each thing that is drawn by itself costs the processor as well). colours: of each, the fourth how much it glows
-static func _joined(boxes: Array, colours: Array) -> MeshInstance3D:
+func _put_boxes() -> void:
+	if not small:
+		for m in _boxes:
+			_joined(_boxes[m], [], m)
+		return
+	var all := []
+	var colours := []
+	for m in _boxes:
+		for b: Array in _boxes[m]:
+			all.append(b)
+			colours.append(m.get_meta("paint"))
+	_joined(all, colours, _small_paint(preload("res://flat.gdshader"), {"by_corner": true}))
+
+# Many boxes in one: each thing that is drawn by itself costs the processor. colours: of each, the fourth how much it glows
+func _joined(boxes: Array, colours: Array, m: Material) -> MeshInstance3D:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var c := PackedColorArray()
@@ -285,7 +295,10 @@ static func _joined(boxes: Array, colours: Array) -> MeshInstance3D:
 		n.append_array(Transform3D(at.basis, Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
 		for i in (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size():
 			c.append(colours[k] if colours else Color.WHITE)
-	return _mesh({Mesh.ARRAY_VERTEX: v, Mesh.ARRAY_NORMAL: n, Mesh.ARRAY_COLOR: c, Mesh.ARRAY_INDEX: index})
+	var all := _mesh({Mesh.ARRAY_VERTEX: v, Mesh.ARRAY_NORMAL: n, Mesh.ARRAY_COLOR: c, Mesh.ARRAY_INDEX: index})
+	all.material_override = m
+	add_child(all)
+	return all
 
 func _field(t: Track) -> void:
 	if small:
@@ -315,21 +328,11 @@ func _field(t: Track) -> void:
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh)
 
-func _box(size: Vector3, at: Transform3D, m: Material, solid := false, alone := true) -> MeshInstance3D:
-	var i: MeshInstance3D
-	if not small:
-		var b := BoxMesh.new()
-		b.size = size
-		i = MeshInstance3D.new()
-		i.mesh = b
-		i.material_override = m
-		i.transform = at
-		add_child(i)
-	else:
-		if alone:
-			var c: Color = m.get_meta("paint")
-			_boxes.append([size, at])
-			_box_colours.append(c)
+# alone: it is not one of several that the caller joins
+func _box(size: Vector3, at: Transform3D, m: Material, solid := false, alone := true) -> void:
+	if alone:
+		_boxes.get_or_add(m, []).append([size, at])
+	if small:
 		var corners := PackedVector3Array()
 		for k in 8:
 			corners.append(at * (size * (Vector3(k & 1, k >> 1 & 1, k >> 2) - Vector3.ONE / 2)))
@@ -338,7 +341,6 @@ func _box(size: Vector3, at: Transform3D, m: Material, solid := false, alone := 
 		var shape := BoxShape3D.new()
 		shape.size = size
 		_solid(shape, at)
-	return i
 
 func _solid(shape: Shape3D, at: Transform3D) -> void:
 	var c := CollisionShape3D.new()
@@ -353,22 +355,17 @@ func _gates(t: Track) -> void:
 	const O := Track.OPEN
 	for i in t.gates.size():
 		var g := t.gates[i]
-		var parts: Array[MeshInstance3D] = []
 		var bars := []
 		var turn := Basis.looking_at(g.dir)
 		var frame := func(middle: Vector3, painted: bool) -> void:
 			for b: Array in [[Vector3(O.x + 2 * F, F, F), Vector3(0, (O.y + F) / 2, 0)], [Vector3(O.x + 2 * F, F, F), Vector3(0, -(O.y + F) / 2, 0)],
 					[Vector3(F, O.y, F), Vector3((O.x + F) / 2, 0, 0)], [Vector3(F, O.y, F), Vector3(-(O.x + F) / 2, 0, 0)]]:
 				var at := Transform3D(turn, middle + turn * b[1])
-				var box := _box(b[0], at, _others if painted else _white, true, not painted)
-				if painted and small:
+				_box(b[0], at, _white, true, not painted)
+				if painted:
 					bars.append([b[0], at])
-				elif painted:
-					parts.append(box)
 		frame.call(g.pos, true)
-		if small:
-			parts.append(_joined(bars, []))
-			add_child(parts[0])
+		_parts.append(_joined(bars, [], _others))
 		var foot := g.pos.y - O.y / 2 - F
 		if g.kind == Track.Kind.TOWER:
 			frame.call(g.pos + Vector3(0, (-1 if g.top else 1) * (O.y + F), 0), false)
@@ -383,13 +380,11 @@ func _gates(t: Track) -> void:
 			for k in 14:
 				var at := Vector3((k % 7 - 3) * 0.52, O.y / 2 + F + 0.25 + (k / 7) * 0.45, 0)
 				_box(Vector3(0.52, 0.45, 0.12), Transform3D(turn, g.pos + turn * at), _white if k % 2 else _dark)
-		_parts.append(parts)
 
 func show_next(next: int) -> void:
 	for i in _parts.size():
 		var m := _next if i == next else _after if i == (next + 1) % _parts.size() else _others
-		for p: MeshInstance3D in _parts[i]:
-			p.material_override = m
+		_parts[i].material_override = m
 
 func _trees(t: Track) -> void:
 	var crown := CylinderMesh.new()
