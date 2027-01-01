@@ -14,10 +14,19 @@ const BY_NIGHT := {"sun": Color(0.62, 0.74, 1.0), "sun_is": 0.45, "day": Color(0
 const SUN_AT := Vector3(-48, 35, 0) # degrees
 const THICK := 0.0016 # the haze
 const SHADED := 224.0 # metres: what the shadows cover, around the middle
+const SOLID := 14.0 # dB of the video signal for each metre of a frame, a pole or a trunk: thin ones let most of it round them
+const LEAVES := 3.0 # ... and of a tree's crown, on the way through it
+const DOT := 2.5 # m from one dot of the fly line to the next
+const UNDER := 0.8 # m: it is so much under the racing line, or whoever flies that has it in the eye
 
 var _lit: Dictionary = BY_NIGHT if night else BY_DAY
 var _track: Track
 var _shadows: Array[PackedVector2Array] = []
+var _dots: Array[MultiMeshInstance3D] = [] # the fly line, to each gate from the one before; empty: it was not wanted yet
+var _dot_next := _dot_paint(Color(1.0, 0.50, 0.08)) # (as the gates')
+var _dot_after := _dot_paint(Color(1.0, 0.92, 0.35))
+var _line := false
+var _now := 0 # the next gate
 var _boxes: Dictionary[Material, Array] = {} # those that never change: [size, where] of each
 var _parts: Array[MeshInstance3D] = [] # each gate's frame
 var _next := _paint(Color(1.0, 0.30, 0.03), 1.8) if night else _paint(Color(1.0, 0.36, 0.05), 1.3)
@@ -58,6 +67,12 @@ func _paint(c: Color, glow := 0.0) -> Material:
 		m.emission_enabled = true
 		m.emission = c
 		m.emission_energy_multiplier = glow * 0.5
+	return m
+
+static func _dot_paint(c: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://dots.gdshader")
+	m.set_shader_parameter("paint", Vector3(c.r, c.g, c.b))
 	return m
 
 static func _glow_of(c: Color) -> ShaderMaterial:
@@ -360,13 +375,16 @@ func _box(size: Vector3, at: Transform3D, m: Material, solid := false, alone := 
 	if solid:
 		var shape := BoxShape3D.new()
 		shape.size = size
-		_solid(shape, at)
+		_solid(shape, at, SOLID * minf(size.x, size.z))
 
-func _solid(shape: Shape3D, at: Transform3D) -> void:
+# db: what it takes of the signal; for a crown, by the metre
+func _solid(shape: Shape3D, at: Transform3D, db: float, crown := false) -> void:
 	var c := CollisionShape3D.new()
 	c.shape = shape
 	var b := StaticBody3D.new()
 	b.add_child(c)
+	b.set_meta("db", db)
+	b.set_meta("crown", crown)
 	b.transform = at
 	add_child(b)
 
@@ -380,6 +398,8 @@ func _gates(t: Track) -> void:
 		var frame := func(middle: Vector3, painted: bool) -> void:
 			for b: Array in [[Vector3(O.x + 2 * F, F, F), Vector3(0, (O.y + F) / 2, 0)], [Vector3(O.x + 2 * F, F, F), Vector3(0, -(O.y + F) / 2, 0)],
 					[Vector3(F, O.y, F), Vector3((O.x + F) / 2, 0, 0)], [Vector3(F, O.y, F), Vector3(-(O.x + F) / 2, 0, 0)]]:
+				if not painted and b[1].y * (1 if g.top else -1) > 0: # (a tower's two share the bar between them)
+					continue
 				var at := Transform3D(turn, middle + turn * b[1])
 				_box(b[0], at, _white, true, not painted)
 				if painted:
@@ -403,7 +423,88 @@ func _gates(t: Track) -> void:
 				var at := Vector3((k % 7 - 3) * 0.52, O.y / 2 + F + 0.25 + (k / 7) * 0.45, 0)
 				_box(Vector3(0.52, 0.45, 0.12), Transform3D(turn, g.pos + turn * at), _white if k % 2 else _dark)
 
+# dB that what stands between a and b takes of the signal: each thing by itself, a crown by how much of it is in the way
+static func in_the_way(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> float:
+	var into := _met(space, a, b)
+	if into.is_empty():
+		return 0.0
+	var out := {}
+	var db := 0.0
+	for thing: Object in into:
+		if not thing.get_meta("crown"):
+			db += thing.get_meta("db")
+			continue
+		if out.is_empty():
+			out = _met(space, b, a) # (where it comes out again: the same from the other end)
+		db += thing.get_meta("db") * into[thing].distance_to(out.get(thing, into[thing])) # (not met from there: only just touched)
+	return minf(db, 30.0) # (some of it always finds a way)
+
+static func _met(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3) -> Dictionary: # what, and where
+	var met := {}
+	var ray := PhysicsRayQueryParameters3D.create(a, b)
+	ray.hit_from_inside = true # (the quad in a crown: met where it is)
+	var but: Array[RID] = []
+	for i in 12:
+		var h := space.intersect_ray(ray)
+		if h.is_empty():
+			break
+		met[h.collider] = h.position
+		but.append(h.rid)
+		ray.exclude = but
+	return met
+
+# The racing line in dots, to the next gate and on to the one after it, in their colours
+func show_line(on: bool) -> void:
+	_line = on
+	if on and _dots.is_empty():
+		_make_line()
+	_show_dots()
+
+# Where they are, from the gate before g to g
+static func dots_to(t: Track, g: int) -> PackedVector3Array:
+	var from := posmod(g - 1, t.gates.size()) * Track.PER_LEG
+	var at := PackedVector3Array()
+	var left := DOT
+	for k in Track.PER_LEG: # (the line's own points are not evenly apart)
+		var a := t.line[from + k]
+		var b := t.line[(from + k + 1) % t.line.size()]
+		var long := a.distance_to(b)
+		while left <= long:
+			at.append(a.lerp(b, left / long) - Vector3(0, UNDER, 0))
+			left += DOT
+		left -= long
+	return at
+
+func _make_line() -> void:
+	var dot := SphereMesh.new() # (few corners: each costs a small board)
+	dot.radius = 1.0 # (the shader makes them as large as they are)
+	dot.height = 2.0
+	dot.radial_segments = 4
+	dot.rings = 1
+	for g in _track.gates.size():
+		var at := dots_to(_track, g)
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.mesh = dot
+		many.instance_count = at.size()
+		for i in at.size():
+			many.set_instance_transform(i, Transform3D(Basis.IDENTITY, at[i]))
+		many.custom_aabb = many.get_aabb().grow(1.0)
+		var m := MultiMeshInstance3D.new()
+		m.multimesh = many
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+		_dots.append(m)
+
+func _show_dots() -> void:
+	for i in _dots.size():
+		var after := i == (_now + 1) % _dots.size()
+		_dots[i].visible = _line and (i == _now or after)
+		_dots[i].material_override = _dot_after if after else _dot_next
+
 func show_next(next: int) -> void:
+	_now = next
+	_show_dots()
 	for i in _parts.size():
 		var m := _next if i == next else _after if i == (next + 1) % _parts.size() else _others
 		_parts[i].material_override = m
@@ -485,8 +586,8 @@ func _trees(t: Track) -> void:
 		cone.points = Transform3D(Basis.from_scale(Vector3.ONE * h), Vector3.ZERO) * points
 		if small:
 			_throw(Transform3D(Basis(Vector3.UP, i * 1.7), t.trees[i] + Vector3(0, h * 0.6, 0)) * cone.points, t)
-		_solid(cone, Transform3D(Basis(Vector3.UP, i * 1.7), t.trees[i] + Vector3(0, h * 0.6, 0)))
+		_solid(cone, Transform3D(Basis(Vector3.UP, i * 1.7), t.trees[i] + Vector3(0, h * 0.6, 0)), LEAVES, true)
 		var stem := CylinderShape3D.new()
 		stem.radius = 0.04 * h
 		stem.height = 0.3 * h
-		_solid(stem, Transform3D(Basis.IDENTITY, t.trees[i] + Vector3(0, h * 0.1, 0)))
+		_solid(stem, Transform3D(Basis.IDENTITY, t.trees[i] + Vector3(0, h * 0.1, 0)), SOLID * 2.0 * stem.radius)
