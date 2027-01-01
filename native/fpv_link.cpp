@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <optional>
 #include <thread>
@@ -186,6 +187,11 @@ private:
 };
 
 extern "C" GDExtensionBool GDE_EXPORT fpvnow_link_init(GDExtensionInterfaceGetProcAddress get, GDExtensionClassLibraryPtr library, GDExtensionInitialization *init) {
+#ifdef __x86_64__
+  // Before OpenGL starts: Mesa would hand its work on to two threads of its own, for which the game waits some times in each frame. With busy cores
+  // each of them has to wait for its turn first: 0.5 ms a frame, 0.8 of the slowest. (What the user has set stays)
+  setenv("mesa_glthread", "false", 0), setenv("GALLIUM_THREAD", "0", 0);
+#endif
   godot::GDExtensionBinding::InitObject o(get, library, init);
   o.register_initializer([](ModuleInitializationLevel l) {
     if (l == MODULE_INITIALIZATION_LEVEL_SCENE)

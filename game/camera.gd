@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # The quad's camera: the world drawn straight and wide enough, then through the lens (lens.gdshader) into a frame of analog video,
 # 720 across whatever its shape; the OSD on top.
-# For a small board (small) the same picture is made with less: the lens is a grid whose corners know where it looks, the motors and arms are
-# drawn once, and the propellers only where they are.
+# The motors and arms never move: they are drawn once. For a small board (small) the same picture is made with less: the lens is a grid whose corners
+# know where it looks, and the propellers are drawn only where they are.
 class_name Camera
 extends SubViewport
 
@@ -12,12 +12,12 @@ var _world := SubViewport.new()
 var small := false # (before it is made: _init's)
 var _glass: TextureRect
 var _bent: MeshInstance2D # small: the lens
-var _still: SubViewport   # ... the motors and arms
-var _still_from: ColorRect
 var _still_on: TextureRect
 var _blades: MeshInstance2D
-var _blades_as: ShaderMaterial
-var _lens := ShaderMaterial.new()
+var _still := SubViewport.new() # the motors and arms
+var _still_from := ColorRect.new()
+var _still_as := ShaderMaterial.new()
+var _lens := ShaderMaterial.new() # small: the propellers only
 var _cover := MeshInstance3D.new()
 var _covered := [] # (what it was made for)
 var _turned := Vector2(0.1, 0.27)
@@ -43,10 +43,17 @@ func _init(for_small := false) -> void:
 	_cover.custom_aabb = AABB(Vector3(-1, -1, -1) * 1e4, Vector3(1, 1, 1) * 2e4) # (always there)
 	eye.add_child(_cover)
 	add_child(_world) # (inside: drawn before this one)
+	_still.disable_3d = true
+	_still.transparent_bg = true
+	_still_as.shader = preload("res://lens_still.gdshader")
+	_still_from.material = _still_as
+	_still.add_child(_still_from)
+	add_child(_still)
 	if small:
 		_small_lens()
 	else:
 		_lens.shader = preload("res://lens.gdshader")
+		_lens.set_shader_parameter("still", _still.get_texture())
 		_glass = TextureRect.new()
 		_glass.material = _lens
 		_glass.texture = _world.get_texture()
@@ -63,14 +70,6 @@ func _small_lens() -> void:
 	_bent.texture = _world.get_texture()
 	_bent.material = _plain() # (without it Godot draws it with all of its lamps: 200 of a Mali's cycles a pixel in place of 2)
 	add_child(_bent)
-	_lens.shader = preload("res://lens_still.gdshader")
-	_still = SubViewport.new()
-	_still.disable_3d = true
-	_still.transparent_bg = true
-	_still_from = ColorRect.new()
-	_still_from.material = _lens
-	_still.add_child(_still_from)
-	add_child(_still)
 	_still_on = TextureRect.new()
 	_still_on.texture = _still.get_texture()
 	var over := CanvasItemMaterial.new()
@@ -78,10 +77,9 @@ func _small_lens() -> void:
 	over.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	_still_on.material = over
 	add_child(_still_on)
-	_blades_as = ShaderMaterial.new()
-	_blades_as.shader = preload("res://lens_blades.gdshader")
+	_lens.shader = preload("res://lens_blades.gdshader")
 	_blades = MeshInstance2D.new()
-	_blades.material = _blades_as
+	_blades.material = _lens
 	add_child(_blades)
 
 static func _plain() -> CanvasItemMaterial:
@@ -105,10 +103,16 @@ func set_lens(fov: float, warp: float, wide: bool, lines: int) -> void:
 	var straight := maxf(1.0 - warp, 0.05)
 	# how far off the straight picture has to go: its corners are bent in the most
 	var room := Vector2.ZERO
+	# (the corners alone take a third of it: there the last 3 % of the way out are drawn out of what is next to them, about 15 pixels)
+	var far := 1.45
+	if not small:
+		far = clampf(angle_at(0.967 * Vector2(1, shape).length(), edge, straight), minf(edge, 1.45), 1.45)
+	var whole := 0.0 # (how far it would go with them: as sharp as then)
 	for p: Vector2 in [Vector2(1, 0), Vector2(0, shape), Vector2(1, shape)]:
-		var angle := minf(angle_at(p.length(), edge, straight), 1.45)
-		room = room.max(p.normalized() * tan(angle))
-	_world.size = Vector2i(Vector2(minf(wide_most, (266.0 if small else 760.0) * room.x / (straight * edge / tan(straight * edge))), 0))
+		var angle := angle_at(p.length(), edge, straight)
+		room = room.max(p.normalized() * tan(minf(angle, far)))
+		whole = maxf(whole, p.normalized().x * tan(minf(angle, 1.45)))
+	_world.size = Vector2i(Vector2(minf(wide_most * room.x / whole, (266.0 if small else 760.0) * room.x / (straight * edge / tan(straight * edge))), 0))
 	_world.size.y = roundi(_world.size.x * room.y / room.x)
 	_cover_up(edge, straight, shape, room)
 	eye.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -117,10 +121,12 @@ func set_lens(fov: float, warp: float, wide: bool, lines: int) -> void:
 	var to := Vector2(0.90, shape - 0.24)
 	var a := angle_at(to.length(), edge, straight)
 	to = to.normalized() * sin(a)
-	for u: Array in [["shape", shape], ["edge", edge], ["straight", straight], ["room", room], ["prop", Vector3(to.x, to.y, cos(a)) * 1.95]]:
+	for u: Array in [["shape", shape], ["edge", edge], ["straight", straight], ["room", room], ["far", far], ["prop", Vector3(to.x, to.y, cos(a)) * 1.95]]:
 		_lens.set_shader_parameter(u[0], u[1])
-		if small:
-			_blades_as.set_shader_parameter(u[0], u[1])
+		_still_as.set_shader_parameter(u[0], u[1])
+	_still.size = size
+	_still_from.size = size
+	_still.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if small:
 		_bend(edge, straight, shape, room, Vector3(to.x, to.y, cos(a)) * 1.95)
 	osd.fit(wide, lines)
@@ -140,9 +146,6 @@ func _bend(edge: float, straight: float, shape: float, room: Vector2, prop: Vect
 			var ray := Vector3(absf(way.x), way.y, cos(angle))
 			var down := ray.dot(up)
 			return down < -1e-3 and (ray * (prop.dot(up) / down) - prop).length() < 1.25)
-	_still.size = size
-	_still_from.size = size
-	_still.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 # The picture in squares; p: their corners, -1 .. 1 both ways. looks: where each one looks (0 .. 1), light: how bright, wanted: is anything to be
 # seen there
@@ -221,9 +224,8 @@ static func angle_at(r: float, edge: float, straight: float) -> float: # (as the
 func spin(left: float, right: float, dt: float) -> void:
 	const FULL := 400.0 # turns a second
 	_turned = Vector2(fmod(_turned.x + left * FULL * dt, 1.0), fmod(_turned.y + right * FULL * dt, 1.0))
-	var m := _blades_as if small else _lens
-	m.set_shader_parameter("turned", _turned)
-	m.set_shader_parameter("swept", (left + right) / 2 * FULL / 1000.0) # (open for a millisecond)
+	_lens.set_shader_parameter("turned", _turned)
+	_lens.set_shader_parameter("swept", (left + right) / 2 * FULL / 1000.0) # (open for a millisecond)
 
 # For --speed: what it draws now (kind -1), or that with more or less; "": there is no such kind
 func lighter(kind: int) -> String:

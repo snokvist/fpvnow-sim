@@ -37,6 +37,8 @@ var _speed := Speed.new() # (--speed: how fast this computer draws it)
 var _ball := SphereShape3D.new()
 var _ask := PhysicsShapeQueryParameters3D.new()
 var _status := Label.new()
+var _unseen := false # (the window: nothing is drawn in it)
+var _minimised := false
 
 func _ready() -> void:
 	s.load_file()
@@ -59,6 +61,7 @@ func _ready() -> void:
 				demo = true
 			"--by-fpvnow" when DisplayServer.get_name() == "X11": # (fpvNOW started it, and shows the picture: no window beside it, to take the keys)
 				FpvLink.withdraw(DisplayServer.window_get_native_handle(DisplayServer.DISPLAY_HANDLE), DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE))
+				_unseen = true
 			"--shots" when i + 2 < a.size():
 				_shot_file = a[i + 1]
 				for x in a[i + 2].split(","):
@@ -269,6 +272,8 @@ func _write() -> void:
 	else:
 		o.note = "DEMO" if demo else "DEMO: SWITCH ON YOUR RADIO"
 	o.queue_redraw()
+	if _unseen:
+		return
 	_status.text = "%s.  %s%sSignal %.0f dB, %.0f thrown back, %.0f km/h, %.1f m up\nM: menu   R: start again" % [
 		"fpvNOW is there" if link.is_there() else link.problem() if link.problem() else "Waiting for fpvNOW: pick Sim there",
 		("Your radio is heard.  " if r[16] > 0.0 else "Your radio is not heard.  ") if link.is_there() else "",
@@ -278,9 +283,13 @@ func _write() -> void:
 func _send() -> void:
 	if not link.is_there() and not _speed.on and (_shots.is_empty() or not RenderingServer.render_loop_enabled):
 		return
+	# (the X server is asked, which takes its time where the cores are busy: so not each time, but at once where the last frame was not drawn)
+	var ask := _sending or _minimised or Engine.get_process_frames() % 16 == 0
 	if not _sending:
 		_send_drawn()
-	if not DisplayServer.window_can_draw(): # (minimised, or behind others: Godot draws nothing by itself; and then this frame, not the last one)
+	if ask:
+		_minimised = not DisplayServer.window_can_draw()
+	if _minimised: # (minimised, or behind others: Godot draws nothing by itself; and then this frame, not the last one)
 		cam.eye.force_update_transform()
 		RenderingServer.force_draw.call_deferred(false)
 
@@ -290,7 +299,7 @@ func _send_drawn() -> void:
 	_sending = false
 	var drawn := RenderingServer.texture_get_native_handle(RenderingServer.viewport_get_texture(cam.get_viewport_rid()))
 	if _speed.on or (_plain and _shots.is_empty()): # (it stays with the graphics chip: to fetch it takes a small board longer than a field)
-		if not link.give(drawn, cam.size, _speed.on) and not _told:
+		if not link.give(drawn, cam.size, _speed.on) and not (_speed.on and link.texture(drawn, cam.size)) and not _told: # (--speed on a PC: fetched, as it is there)
 			_told = true
 			printerr("The pictures cannot be given to fpvNOW: ", link.give_problem())
 		if _speed.on and not _speed.drawn():
@@ -322,9 +331,10 @@ func _notification(what: int) -> void:
 func _window() -> void:
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	if DisplayServer.get_name() == "offscreen": # (nobody would see it)
-		box.hide()
+	if DisplayServer.get_name() == "offscreen":
+		_unseen = true
 		get_window().size = Vector2i(16, 16)
+	box.visible = not _unseen
 	add_child(box)
 	_fit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var screen := TextureRect.new()

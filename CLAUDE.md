@@ -29,6 +29,8 @@ quad's and hands back the sticks of an ExpressLRS radio, heard over the air or b
 - A small board (`World.small`, by `--plain` or `--small`): the same look from other shaders (`flat`, `ground`, `sky`, `lens_*`) and meshes. What costs there, measured on a Mali-G52:
   corners (0.2 us each), each thing drawn (0.1 ms of the processor), any 2D drawing without "unshaded", fetching a picture (28 ms: so `native/gpu_pictures.h`). In Godot's OpenGL renderer ALBEDO is as
   on the screen, not linear. After a change to the scene's look, change both, and compare `--shots` of both.
+- What a picture costs on a PC (Radeon 760M, 2 ms of the graphics chip): pixels with their smoothed edges, hardly triangles, shadows or trees. Each thing drawn costs the
+  processor: what never changes is joined (`world.gd`, `_put_boxes`). `--speed` before and after a change to the scene; `--shots` of both for its look.
 - Style: as fpvNOW. Short, comments in plain English that say why, SPDX header, no abstraction with one user.
 
 ## Where it stands
@@ -37,7 +39,7 @@ fpvNOW's half is in its `main` (snokvist/fpvNOW#68, merged 2026-12-27); no relea
 
 Flown on a PC (Radeon 760M: a frame takes 6 to 10 ms) with a real receiver on ttyACM. Still to be tried, in this order:
 
-1. "A frame takes .. ms" under the game's picture, with both programs running. Over about 10 ms on a Steam Deck: draw the world smaller (the 1920 in `camera.gd`).
+1. "A frame takes .. ms" under the game's picture, with both programs running. Over about 10 ms on a Steam Deck: draw the world smaller (`wide_most` in `camera.gd`: 1440 saves 0.9 ms of 2.5 on a 760M, edges a little rougher).
    Well under: the 3 ms of margin in `wait_field` can shrink to 1.5.
 2. The radio: arming, reset on channel 6, the menu (throttle mid, yaw left, pitch up), and whether held values run too fast (`menu.gd`, `sticks`).
 3. How it flies. Top speed is about 170 km/h. Yaw is mostly the propellers spinning up (`KICK`): by drag alone it held the quad up with the throttle down.
