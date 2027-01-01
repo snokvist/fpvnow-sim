@@ -42,6 +42,8 @@ func _ready() -> void:
 	s.load_file()
 	var a := OS.get_cmdline_user_args()
 	World.small = a.has("--plain") or a.has("--small") # (--small: to see it on a PC)
+	if World.small:
+		Engine.physics_ticks_per_second = 5 # (nothing moves by itself: what is asked of the world is asked at once)
 	cam = Camera.new(World.small)
 	for i in a.size():
 		match a[i]:

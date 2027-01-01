@@ -213,7 +213,7 @@ func _small_field(t: Track) -> void:
 		"usual": usual.y * day.y, "haze_seen": _on_screen(_v(HAZE)), "sun_adds": _on_screen(usual * _v(SUN) * SUN_IS) / _on_screen(usual * day)})
 	_shadow_map.call_deferred(m) # (once all of them are known)
 	t.coarser() # (the colours are of the ground as it was: so its hills look the same)
-	const EACH := 20 # cells
+	const EACH := 40 # cells
 	var field := Node3D.new()
 	field.name = "Field"
 	add_child(field)

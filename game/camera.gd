@@ -108,7 +108,7 @@ func set_lens(fov: float, warp: float, wide: bool, lines: int) -> void:
 	for p: Vector2 in [Vector2(1, 0), Vector2(0, shape), Vector2(1, shape)]:
 		var angle := minf(angle_at(p.length(), edge, straight), 1.45)
 		room = room.max(p.normalized() * tan(angle))
-	_world.size = Vector2i(Vector2(minf(wide_most, (380.0 if small else 760.0) * room.x / (straight * edge / tan(straight * edge))), 0))
+	_world.size = Vector2i(Vector2(minf(wide_most, (266.0 if small else 760.0) * room.x / (straight * edge / tan(straight * edge))), 0))
 	_world.size.y = roundi(_world.size.x * room.y / room.x)
 	_cover_up(edge, straight, shape, room)
 	eye.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -233,10 +233,10 @@ func lighter(kind: int) -> String:
 	if kind == -1:
 		_full = _world.size
 	match kind:
-		1: _world.size = Vector2i(_full * 0.7)
-		2: _world.size = Vector2i(_full * 0.52)
+		1: _world.size = Vector2i(_full * 1.25)
+		2: _world.size = Vector2i(_full * 0.75)
 		3:
-			_world.size = Vector2i(_full * 0.7)
+			_world.size = Vector2i(_full)
 			_world.msaa_3d = Viewport.MSAA_2X
 		4:
 			_world.msaa_3d = Viewport.MSAA_DISABLED
@@ -249,5 +249,5 @@ func lighter(kind: int) -> String:
 		10: w.hide()
 		11: _bent.hide()
 		12: return ""
-	return ["as it is on a PC" if not small else "small", "the world at 70 %", "the world at 52 %", "70 %, smoothed edges", "70 %, without the propellers", "... nor motors and arms",
+	return ["as it is on a PC" if not small else "small", "the world 1.25 times as wide", "... 0.75 times", "as at first, smoothed edges", "as at first, without the propellers", "... nor motors and arms",
 		"... nor text", "... nor trees", "... nor sky", "... nor field", "... nor anything", "... nor the lens"][maxi(kind, 0)] + " (%d x %d)" % [_world.size.x, _world.size.y]
