@@ -104,6 +104,9 @@ func _land() -> void:
 			var out := maxf(0.0, sqrt(x * x + z * z) - 170.0) / 100.0
 			_heights[j * SIDE + i] = h + 14.0 * out * out * (1.0 + 0.3 * sin(0.05 * x) * sin(0.06 * z))
 
+func corners() -> PackedFloat32Array: # SIDE to a row
+	return _heights
+
 func corner(i: int, j: int) -> float:
 	return _heights[clampi(j, 0, SIDE - 1) * SIDE + clampi(i, 0, SIDE - 1)]
 
@@ -120,8 +123,10 @@ func coarser() -> void:
 			var b := mini(j / n * n, SIDE - 1 - n)
 			var u := float(i - a) / n
 			var v := float(j - b) / n
-			var at := func(x: int, y: int) -> float: return was[(b + y * n) * SIDE + a + x * n]
-			_heights[j * SIDE + i] = at.call(0, 0) * (1 - u - v) + at.call(1, 0) * u + at.call(0, 1) * v if u + v <= 1.0 else at.call(1, 1) * (u + v - 1) + at.call(0, 1) * (1 - u) + at.call(1, 0) * (1 - v)
+			var k := b * SIDE + a
+			var p := was[k + n]
+			var q := was[k + n * SIDE]
+			_heights[j * SIDE + i] = was[k] * (1 - u - v) + p * u + q * v if u + v <= 1.0 else was[k + n * SIDE + n] * (u + v - 1) + q * (1 - u) + p * (1 - v)
 	start.y = height(start.x, start.z) + 0.05 # (what stands on it, as _finish has it)
 	antenna.y = height(antenna.x, antenna.z) + 2.0
 	for i in flags.size():

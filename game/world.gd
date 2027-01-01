@@ -184,10 +184,11 @@ func _shadow_map(field: ShaderMaterial) -> void:
 	i.generate_mipmaps()
 	field.set_shader_parameter("shadows", ImageTexture.create_from_image(i))
 
-static func _grass(i: int, j: int, second: int) -> Color: # of a cell's two triangles
-	# mown stripes to tell the speed by, and no two patches alike
-	var tint := 0.5 + 0.5 * sin(i * 12.9898 + j * 78.233 + (3 if second else 1) * 3.1)
-	var stripe := 0.045 if (i + j) % 2 == 0 else 0.0
+static func _tint(i: int, j: int, second: int) -> float: # of a cell's two triangles: no two patches alike
+	return 0.5 + 0.5 * sin(i * 12.9898 + j * 78.233 + (3 if second else 1) * 3.1)
+
+static func _grass(odd: int, tint: float) -> Color: # mown stripes to tell the speed by
+	var stripe := 0.0 if odd else 0.045
 	return Color(0.20 + 0.04 * tint + stripe, 0.32 + 0.05 * tint + stripe, 0.12 + 0.02 * tint + stripe * 0.5)
 
 static func _on_screen(c: Vector3) -> Vector3:
@@ -198,16 +199,39 @@ static func _on_screen(c: Vector3) -> Vector3:
 # are in a small picture, two for each cell: as they are in the shade, and (the fourth) how the sun meets them
 func _small_field(t: Track) -> void:
 	const N := Track.SIDE - 1
-	var colours := Image.create_empty(2 * N, N, false, Image.FORMAT_RGBA8)
 	var day := _v(DAY) * DAY_IS
 	var way := _way_to_sun()
+	# (each of some hundred shades worked out once: 51 200 triangles take long for a small processor)
+	const SHADES := 255
+	var shades := PackedByteArray()
+	for stripe in 2:
+		for n in SHADES + 1:
+			var c := _on_screen(_v(_grass(stripe, n / float(SHADES))) * day)
+			for x: float in [c.x, c.y, c.z]:
+				shades.append(int(clampf(x, 0.0, 1.0) * 255.0))
+	var h := t.corners()
+	var bytes := PackedByteArray()
+	bytes.resize(2 * N * N * 4)
+	var at := 0
 	for j in N:
 		for i in N:
-			var h := [t.corner(i, j), t.corner(i + 1, j), t.corner(i, j + 1), t.corner(i + 1, j + 1)]
-			for k in 2:
-				var n := Vector3(h[2 * k] - h[2 * k + 1], Track.CELL, h[k] - h[k + 2]).normalized()
-				var shade := _on_screen(_v(_grass(i, j, k)) * day)
-				colours.set_pixel(2 * i + k, j, Color(shade.x, shade.y, shade.z, pow(maxf(n.dot(way), 0.0), 1.0 / 2.4)))
+			var k := j * Track.SIDE + i
+			var a := h[k]
+			var b := h[k + 1]
+			var c := h[k + Track.SIDE]
+			var d := h[k + Track.SIDE + 1]
+			var row := 0 if (i + j) % 2 == 0 else SHADES + 1
+			for second in 2:
+				var x := c - d if second else a - b
+				var z := b - d if second else a - c
+				var sun := maxf((x * way.x + Track.CELL * way.y + z * way.z) / sqrt(x * x + Track.CELL * Track.CELL + z * z), 0.0)
+				var from := 3 * (row + int(_tint(i, j, second) * SHADES + 0.5))
+				bytes[at] = shades[from]
+				bytes[at + 1] = shades[from + 1]
+				bytes[at + 2] = shades[from + 2]
+				bytes[at + 3] = int(pow(sun, 1.0 / 2.4) * 255.0)
+				at += 4
+	var colours := Image.create_from_data(2 * N, N, false, Image.FORMAT_RGBA8, bytes)
 	var usual := _v(Color(0.24, 0.365, 0.14))
 	var m := _small_paint(preload("res://ground.gdshader"), {"across": SHADED, "cells": ImageTexture.create_from_image(colours), "half_field": Track.HALF, "cell": Track.CELL,
 		"usual": usual.y * day.y, "haze_seen": _on_screen(_v(HAZE)), "sun_adds": _on_screen(usual * _v(SUN) * SUN_IS) / _on_screen(usual * day)})
@@ -276,7 +300,7 @@ func _field(t: Track) -> void:
 			for c: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 				p.append(Vector3((i + c.x) * Track.CELL - Track.HALF, t.corner(i + c.x, j + c.y), (j + c.y) * Track.CELL - Track.HALF))
 			for tri: Array in [[0, 1, 2], [1, 3, 2]]:
-				s.set_color(_grass(i, j, tri[1] / 2))
+				s.set_color(_grass((i + j) % 2, _tint(i, j, tri[1] / 2)))
 				for k: int in tri:
 					s.add_vertex(p[k])
 	s.generate_normals()
