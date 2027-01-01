@@ -334,6 +334,9 @@ func _signal(t: Track, space: PhysicsDirectSpaceState3D) -> void:
 	var bar: float = through.call(g.pos + right * (Track.OPEN.x + Track.FRAME) / 2, g.dir)
 	check(absf(bar - World.SOLID * Track.FRAME) < 0.01, "a gate's side takes %.1f dB" % bar)
 	check(absf(through.call(g.pos, right * 3.0) - 2.0 * bar) < 0.01, "both of its sides take twice that")
+	var tower: Track.Gate = t.gates.filter(func(x: Track.Gate) -> bool: return x.kind == Track.Kind.TOWER)[0]
+	var shared := tower.pos + Vector3(0, (-1 if tower.top else 1) * (Track.OPEN.y + Track.FRAME) / 2, 0)
+	check(absf(through.call(shared, tower.dir) - bar) < 0.01, "the bar between a tower's openings is there once")
 	var h := t.tree_heights[0]
 	var aside := Vector3(h * 0.12, 0, 0)
 	var low := t.trees[0] + Vector3(0, h * 0.3, 0)

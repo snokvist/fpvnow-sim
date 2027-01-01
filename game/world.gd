@@ -398,6 +398,8 @@ func _gates(t: Track) -> void:
 		var frame := func(middle: Vector3, painted: bool) -> void:
 			for b: Array in [[Vector3(O.x + 2 * F, F, F), Vector3(0, (O.y + F) / 2, 0)], [Vector3(O.x + 2 * F, F, F), Vector3(0, -(O.y + F) / 2, 0)],
 					[Vector3(F, O.y, F), Vector3((O.x + F) / 2, 0, 0)], [Vector3(F, O.y, F), Vector3(-(O.x + F) / 2, 0, 0)]]:
+				if not painted and b[1].y * (1 if g.top else -1) > 0: # (a tower's two share the bar between them)
+					continue
 				var at := Transform3D(turn, middle + turn * b[1])
 				_box(b[0], at, _white, true, not painted)
 				if painted:
