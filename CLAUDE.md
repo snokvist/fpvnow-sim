@@ -31,6 +31,8 @@ quad's and hands back the sticks of an ExpressLRS radio, heard over the air or b
   on the screen, not linear. After a change to the scene's look, change both, and compare `--shots` of both.
 - What a picture costs on a PC (Radeon 760M, 2 ms of the graphics chip): pixels with their smoothed edges, hardly triangles, shadows or trees. Each thing drawn costs the
   processor: what never changes is joined (`world.gd`, `_put_boxes`). `--speed` before and after a change to the scene; `--shots` of both for its look.
+- Night (`world.gd`, `BY_NIGHT`): no lamps of the engine's, each gate's light is added by `glow.gdshader`. How dark it may be is seen only through fpvNOW: what looks right in
+  `--shots` drowned in the noise.
 - Style: as fpvNOW. Short, comments in plain English that say why, SPDX header, no abstraction with one user.
 
 ## Where it stands

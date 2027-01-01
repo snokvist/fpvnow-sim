@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # The game: one frame for each field of video. fpvNOW has the radio and shows the picture; this window has it small.
-#   godot --path game -- [--track CODE] [--wide] [--pal | --ntsc] [--demo] [--shots FILE.png SECONDS,..] [--by-fpvnow]
+#   godot --path game -- [--track CODE] [--night] [--wide] [--pal | --ntsc] [--demo] [--shots FILE.png SECONDS,..] [--by-fpvnow]
 #   for a small board: [--plain] [--small] [--speed]
 extends Control
 
@@ -50,6 +50,7 @@ func _ready() -> void:
 	for i in a.size():
 		match a[i]:
 			"--track" when i + 1 < a.size(): s.put_once("track", Track.clean(a[i + 1]))
+			"--night": s.put_once("night", true)
 			"--wide": s.put_once("wide", true)
 			"--ntsc": s.put_once("ntsc", true)
 			"--pal": s.put_once("ntsc", false)
@@ -75,6 +76,8 @@ func _ready() -> void:
 	menu.changed.connect(func(key: String) -> void:
 		if key == "ntsc":
 			connect_link()
+		elif key == "night":
+			new_track(s.v.track)
 		apply())
 	menu.picked.connect(func(code: String) -> void:
 		new_track(code if code else Track.random_code())
@@ -113,6 +116,7 @@ func new_track(code: String) -> void:
 	track = Track.new(code)
 	if world:
 		world.queue_free()
+	World.night = s.v.night
 	world = World.new(track)
 	cam.put(world)
 	new_race()
