@@ -232,7 +232,6 @@ func lighter(kind: int) -> String:
 		return ""
 	if kind == -1:
 		_full = _world.size
-		w.coarse()
 	match kind:
 		1: _world.size = Vector2i(_full * 0.7)
 		2: _world.size = Vector2i(_full * 0.52)
@@ -246,12 +245,9 @@ func lighter(kind: int) -> String:
 		6: osd.hide()
 		7: w.show_part("Trees", false)
 		8: w.show_part("Sky", false)
-		9:
-			w.show_part("Field", false)
-			w.show_part("Coarse", true)
-		10: w.show_part("Coarse", false)
-		11: w.hide()
-		12: _bent.hide()
-		13: return ""
+		9: w.show_part("Field", false)
+		10: w.hide()
+		11: _bent.hide()
+		12: return ""
 	return ["as it is on a PC" if not small else "small", "the world at 70 %", "the world at 52 %", "70 %, smoothed edges", "70 %, without the propellers", "... nor motors and arms",
-		"... nor text", "... nor trees", "... nor sky", "... the field with a quarter of its corners", "... nor field", "... nor anything", "... nor the lens"][maxi(kind, 0)] + " (%d x %d)" % [_world.size.x, _world.size.y]
+		"... nor text", "... nor trees", "... nor sky", "... nor field", "... nor anything", "... nor the lens"][maxi(kind, 0)] + " (%d x %d)" % [_world.size.x, _world.size.y]

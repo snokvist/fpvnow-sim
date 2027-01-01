@@ -31,6 +31,7 @@ var _seen := Flight.new() # what the camera shows: a little later than `flight`,
 var _fit := AspectRatioContainer.new()
 var _shots: Array[float] = []
 var _shot_file := ""
+var _told := false
 var _plain := false # (--plain: fpvNOW gets the pictures as they are: a small board has no time to make a signal and decode it)
 var _speed := Speed.new() # (--speed: how fast this computer draws it)
 var _ball := SphereShape3D.new()
@@ -284,17 +285,19 @@ func _send_drawn() -> void:
 	_sending = true
 	await RenderingServer.frame_post_draw
 	_sending = false
-	if _shots.is_empty() and link.texture(RenderingServer.texture_get_native_handle(RenderingServer.viewport_get_texture(cam.get_viewport_rid())), cam.size):
+	var drawn := RenderingServer.texture_get_native_handle(RenderingServer.viewport_get_texture(cam.get_viewport_rid()))
+	if _speed.on or (_plain and _shots.is_empty()): # (it stays with the graphics chip: to fetch it takes a small board longer than a field)
+		if not link.give(drawn, cam.size, _speed.on) and not _told:
+			_told = true
+			printerr("The pictures cannot be given to fpvNOW: ", link.give_problem())
+		if _speed.on and not _speed.drawn():
+			get_tree().quit()
 		return
-	var before := Time.get_ticks_usec()
+	if _shots.is_empty() and link.texture(drawn, cam.size):
+		return
 	var i := cam.get_texture().get_image()
 	if i == null:
 		return
-	var fetched := Time.get_ticks_usec()
-	if _speed.on:
-		link.give(RenderingServer.texture_get_native_handle(RenderingServer.viewport_get_texture(cam.get_viewport_rid())), cam.size)
-	if _speed.on and not _speed.drawn(fetched - before, Time.get_ticks_usec() - fetched, link.give_problem()):
-		get_tree().quit()
 	i.convert(Image.FORMAT_RGBA8)
 	link.picture(i)
 	if not _shots.is_empty() and _t >= _shots[0]:

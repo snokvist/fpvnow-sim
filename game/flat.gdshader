@@ -7,11 +7,13 @@ render_mode unshaded, shadows_disabled, fog_disabled;
 
 uniform vec3 paint = vec3(1.0);
 uniform vec3 glow = vec3(0.0);
+uniform bool by_corner = false; // its corners have both
 varying vec3 colour;
 
 void vertex() {
 	float far = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
-	colour = in_shade(paint, glow, far) + of_sun(paint, normalize(mat3(MODEL_MATRIX) * NORMAL), far);
+	vec3 p = by_corner ? linear(COLOR.rgb) : paint;
+	colour = in_shade(p, by_corner ? p * COLOR.a : glow, far) + of_sun(p, normalize(mat3(MODEL_MATRIX) * NORMAL), far);
 }
 
 void fragment() {

@@ -107,6 +107,22 @@ func _land() -> void:
 func corner(i: int, j: int) -> float:
 	return _heights[clampi(j, 0, SIDE - 1) * SIDE + clampi(i, 0, SIDE - 1)]
 
+# For a small board, which draws the ground with larger triangles: 2 cells wide where the course is, 4 outside. Here too, so that what is flown over is what
+# is seen. The heights change by some centimetres; gates and trees stand where they stood
+const COURSE := 40 # from which corner on (and as far from the other side)
+func coarser() -> void:
+	var was := _heights.duplicate()
+	for j in SIDE:
+		for i in SIDE:
+			var inside := mini(mini(i, j), SIDE - 1 - maxi(i, j)) > COURSE
+			var n := 2 if inside else 4
+			var a := mini(i / n * n, SIDE - 1 - n)
+			var b := mini(j / n * n, SIDE - 1 - n)
+			var u := float(i - a) / n
+			var v := float(j - b) / n
+			var at := func(x: int, y: int) -> float: return was[(b + y * n) * SIDE + a + x * n]
+			_heights[j * SIDE + i] = at.call(0, 0) * (1 - u - v) + at.call(1, 0) * u + at.call(0, 1) * v if u + v <= 1.0 else at.call(1, 1) * (u + v - 1) + at.call(0, 1) * (1 - u) + at.call(1, 0) * (1 - v)
+
 # The ground as it is drawn: each cell two triangles
 func height(x: float, z: float) -> float:
 	var u := clampf((x + HALF) / CELL, 0.0, SIDE - 1.001)

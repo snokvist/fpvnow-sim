@@ -1,3 +1,15 @@
+diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/drivers/gles3/rasterizer_gles3.cpp b/drivers/gles3/rasterizer_gles3.cpp
+--- a/drivers/gles3/rasterizer_gles3.cpp	2027-01-01 02:33:17.422757939 +0100
++++ b/drivers/gles3/rasterizer_gles3.cpp	2027-01-01 02:33:17.423805192 +0100
+@@ -121,7 +121,7 @@
+ 	if (p_swap_buffers) {
+ 		DisplayServer::get_singleton()->swap_buffers();
+ 	} else {
+-		glFinish();
++		glFlush(); // (fpvNOW Sim: the game waits for it itself, and begins the next picture meanwhile)
+ 	}
+ }
+ 
 diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/drivers/gles3/shaders/scene.glsl b/drivers/gles3/shaders/scene.glsl
 --- a/drivers/gles3/shaders/scene.glsl	2027-01-01 02:19:57.704059148 +0100
 +++ b/drivers/gles3/shaders/scene.glsl	2027-01-01 02:19:57.710485137 +0100

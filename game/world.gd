@@ -19,6 +19,8 @@ const BOTTOM := Color(0.25, 0.3, 0.22)
 
 var _track: Track
 var _shadows: Array[PackedVector2Array] = []
+var _boxes := [] # small: [size, where] of those that never change, and their colours
+var _box_colours := []
 var _parts: Array[Array] = [] # each gate's meshes
 var _next := _paint(Color(1.0, 0.36, 0.05), 1.3)
 var _after := _paint(Color(1.0, 0.80, 0.25), 0.25)
@@ -43,7 +45,9 @@ static func _small_paint(shader: Shader, more: Dictionary) -> ShaderMaterial:
 
 static func _paint(c: Color, glow := 0.0) -> Material:
 	if small:
-		return _small_paint(preload("res://flat.gdshader"), {"paint": _v(c), "glow": _v(c) * glow * 0.5})
+		var flat := _small_paint(preload("res://flat.gdshader"), {"paint": _v(c), "glow": _v(c) * glow * 0.5})
+		flat.set_meta("paint", Color(c, glow * 0.5))
+		return flat
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = 1.0
@@ -69,6 +73,10 @@ func _init(t: Track) -> void:
 	_box(Vector3(2.6, 0.1, 2.6), Transform3D(Basis.IDENTITY, t.antenna + Vector3(0, 0.6, 1.2)), _white)
 	for x in [-1.2, 1.2]:
 		_box(Vector3(0.08, 2.8, 0.08), Transform3D(Basis.IDENTITY, t.antenna + Vector3(x, -0.8, 2.4)), _dark, true)
+	if small:
+		var all := _joined(_boxes, _box_colours)
+		all.material_override = _small_paint(preload("res://flat.gdshader"), {"by_corner": true})
+		add_child(all)
 
 func show_part(part: String, on: bool) -> void:
 	get_node(part).visible = on
@@ -204,42 +212,56 @@ func _small_field(t: Track) -> void:
 	var m := _small_paint(preload("res://ground.gdshader"), {"across": SHADED, "cells": ImageTexture.create_from_image(colours), "half_field": Track.HALF, "cell": Track.CELL,
 		"usual": usual.y * day.y, "haze_seen": _on_screen(_v(HAZE)), "sun_adds": _on_screen(usual * _v(SUN) * SUN_IS) / _on_screen(usual * day)})
 	_shadow_map.call_deferred(m) # (once all of them are known)
-	_pieces(t, m, "Field", 1)
-
-func coarse() -> void: # (--speed: a field of a quarter of the corners, to see what they cost)
-	if small:
-		_pieces(_track, (get_node("Field").get_child(0) as MeshInstance3D).material_override, "Coarse", 2)
-		get_node("Coarse").hide()
-
-func _pieces(t: Track, m: Material, as_part: String, step: int) -> void:
+	t.coarser() # (the colours are of the ground as it was: so its hills look the same)
 	const EACH := 20 # cells
 	var field := Node3D.new()
-	field.name = as_part
+	field.name = "Field"
 	add_child(field)
-	var n := EACH / step
-	var index := PackedInt32Array()
-	for y in n:
-		for x in n:
-			var k := y * (n + 1) + x
-			index.append_array([k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1])
-	for pj in range(0, Track.SIDE - 1, EACH):
-		for pi in range(0, Track.SIDE - 1, EACH):
+	for pj in range(0, N, EACH):
+		for pi in range(0, N, EACH):
+			var step := 2 if mini(mini(pi, pj), N - EACH - maxi(pi, pj)) >= Track.COURSE else 4
+			var n := EACH / step
 			var v := PackedVector3Array()
+			var index := PackedInt32Array()
 			for y in n + 1:
 				for x in n + 1:
-					var i := pi + x * step
-					var j := pj + y * step
-					v.append(Vector3(i * Track.CELL - Track.HALF, t.corner(i, j), j * Track.CELL - Track.HALF))
-			var a := []
-			a.resize(Mesh.ARRAY_MAX)
-			a[Mesh.ARRAY_VERTEX] = v
-			a[Mesh.ARRAY_INDEX] = index
-			var mesh := ArrayMesh.new()
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-			var piece := MeshInstance3D.new()
-			piece.mesh = mesh
+					v.append(Vector3((pi + x * step) * Track.CELL - Track.HALF, t.corner(pi + x * step, pj + y * step), (pj + y * step) * Track.CELL - Track.HALF))
+					if x < n and y < n:
+						var k := y * (n + 1) + x
+						index.append_array([k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1])
+			var piece := _mesh({Mesh.ARRAY_VERTEX: v, Mesh.ARRAY_INDEX: index})
 			piece.material_override = m
 			field.add_child(piece)
+
+static func _mesh(what: Dictionary) -> MeshInstance3D:
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	for k: int in what:
+		a[k] = what[k]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	var i := MeshInstance3D.new()
+	i.mesh = mesh
+	return i
+
+# small: many boxes in one (each thing that is drawn by itself costs the processor as well). colours: of each, the fourth how much it glows
+static func _joined(boxes: Array, colours: Array) -> MeshInstance3D:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var index := PackedInt32Array()
+	for k in boxes.size():
+		var box := BoxMesh.new()
+		box.size = boxes[k][0]
+		var at: Transform3D = boxes[k][1]
+		var a := box.get_mesh_arrays()
+		for i: int in a[Mesh.ARRAY_INDEX]:
+			index.append(v.size() + i)
+		v.append_array(at * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+		n.append_array(Transform3D(at.basis, Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+		for i in (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size():
+			c.append(colours[k] if colours else Color.WHITE)
+	return _mesh({Mesh.ARRAY_VERTEX: v, Mesh.ARRAY_NORMAL: n, Mesh.ARRAY_COLOR: c, Mesh.ARRAY_INDEX: index})
 
 func _field(t: Track) -> void:
 	if small:
@@ -269,15 +291,21 @@ func _field(t: Track) -> void:
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh)
 
-func _box(size: Vector3, at: Transform3D, m: Material, solid := false) -> MeshInstance3D:
-	var b := BoxMesh.new()
-	b.size = size
-	var i := MeshInstance3D.new()
-	i.mesh = b
-	i.material_override = m
-	i.transform = at
-	add_child(i)
-	if small:
+func _box(size: Vector3, at: Transform3D, m: Material, solid := false, alone := true) -> MeshInstance3D:
+	var i: MeshInstance3D
+	if not small:
+		var b := BoxMesh.new()
+		b.size = size
+		i = MeshInstance3D.new()
+		i.mesh = b
+		i.material_override = m
+		i.transform = at
+		add_child(i)
+	else:
+		if alone:
+			var c: Color = m.get_meta("paint")
+			_boxes.append([size, at])
+			_box_colours.append(c)
 		var corners := PackedVector3Array()
 		for k in 8:
 			corners.append(at * (size * (Vector3(k & 1, k >> 1 & 1, k >> 2) - Vector3.ONE / 2)))
@@ -302,14 +330,21 @@ func _gates(t: Track) -> void:
 	for i in t.gates.size():
 		var g := t.gates[i]
 		var parts: Array[MeshInstance3D] = []
+		var bars := []
 		var turn := Basis.looking_at(g.dir)
 		var frame := func(middle: Vector3, painted: bool) -> void:
 			for b: Array in [[Vector3(O.x + 2 * F, F, F), Vector3(0, (O.y + F) / 2, 0)], [Vector3(O.x + 2 * F, F, F), Vector3(0, -(O.y + F) / 2, 0)],
 					[Vector3(F, O.y, F), Vector3((O.x + F) / 2, 0, 0)], [Vector3(F, O.y, F), Vector3(-(O.x + F) / 2, 0, 0)]]:
-				var box := _box(b[0], Transform3D(turn, middle + turn * b[1]), _others if painted else _white, true)
-				if painted:
+				var at := Transform3D(turn, middle + turn * b[1])
+				var box := _box(b[0], at, _others if painted else _white, true, not painted)
+				if painted and small:
+					bars.append([b[0], at])
+				elif painted:
 					parts.append(box)
 		frame.call(g.pos, true)
+		if small:
+			parts.append(_joined(bars, []))
+			add_child(parts[0])
 		var foot := g.pos.y - O.y / 2 - F
 		if g.kind == Track.Kind.TOWER:
 			frame.call(g.pos + Vector3(0, (-1 if g.top else 1) * (O.y + F), 0), false)
