@@ -1,3 +1,29 @@
+diff -ruN a/drivers/alsa/audio_driver_alsa.cpp b/drivers/alsa/audio_driver_alsa.cpp
+--- a/drivers/alsa/audio_driver_alsa.cpp	2027-01-01 05:38:44.387482937 +0100
++++ b/drivers/alsa/audio_driver_alsa.cpp	2027-01-01 05:38:44.388507939 +0100
+@@ -234,9 +234,19 @@
+ 			} else {
+ 				wrote = snd_pcm_recover(ad->pcm_handle, wrote, 0);
+ 				if (wrote < 0) {
+-					ERR_PRINT("ALSA: Failed and can't recover: " + String(snd_strerror(wrote)));
+-					ad->active.clear();
+-					ad->exit_thread.set();
++					// Linux stops an HDMI sound card when the screen changes its mode or is plugged in, to have it opened again.
++					fprintf(stderr, "ALSA: %s: opening it again\n", snd_strerror(wrote));
++					todo = 0; // (what was to be written is late, and its buffer may get another size)
++					ad->finish_output_device();
++					while (!ad->exit_thread.is_set() && ad->init_output_device() != OK) {
++						ad->stop_counting_ticks();
++						ad->unlock();
++						for (int i = 0; i < 20 && !ad->exit_thread.is_set(); i++) {
++							OS::get_singleton()->delay_usec(100000);
++						}
++						ad->lock();
++						ad->start_counting_ticks();
++					}
+ 				}
+ 			}
+ 		}
 diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/drivers/gles3/rasterizer_gles3.cpp b/drivers/gles3/rasterizer_gles3.cpp
 --- a/drivers/gles3/rasterizer_gles3.cpp	2027-01-01 02:33:17.422757939 +0100
 +++ b/drivers/gles3/rasterizer_gles3.cpp	2027-01-01 02:33:17.423805192 +0100
