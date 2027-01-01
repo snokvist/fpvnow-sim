@@ -1,0 +1,150 @@
+diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/platform/linuxbsd/display_server_offscreen.cpp b/platform/linuxbsd/display_server_offscreen.cpp
+--- a/platform/linuxbsd/display_server_offscreen.cpp	1970-01-01 01:00:00.000000000 +0100
++++ b/platform/linuxbsd/display_server_offscreen.cpp	2027-01-01 02:16:08.058935490 +0100
+@@ -0,0 +1,81 @@
++/* See display_server_offscreen.h */
++#include "display_server_offscreen.h"
++
++#ifdef GLES3_ENABLED
++
++#include "platform_gl.h"
++
++#include "drivers/gles3/rasterizer_gles3.h"
++
++#ifndef EGL_PLATFORM_SURFACELESS_MESA
++#define EGL_PLATFORM_SURFACELESS_MESA 0x31DD
++#endif
++
++Error DisplayServerOffscreen::_start() {
++	ERR_FAIL_COND_V_MSG(!gladLoaderLoadEGL(nullptr), ERR_UNAVAILABLE, "No EGL library.");
++	EGLDisplay d = EGL_NO_DISPLAY;
++	if (GLAD_EGL_VERSION_1_5) {
++		d = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
++	} else if (GLAD_EGL_EXT_platform_base) {
++		d = eglGetPlatformDisplayEXT(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
++	}
++	ERR_FAIL_COND_V_MSG(d == EGL_NO_DISPLAY || !eglInitialize(d, nullptr, nullptr), ERR_CANT_CREATE, "EGL draws nothing without a screen here.");
++	_display = d;
++	ERR_FAIL_COND_V(!gladLoaderLoadEGL(d) || !eglBindAPI(EGL_OPENGL_ES_API), ERR_UNAVAILABLE);
++	const EGLint want[] = { EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_DEPTH_SIZE, 24, EGL_NONE };
++	EGLConfig config = nullptr;
++	EGLint n = 0;
++	ERR_FAIL_COND_V_MSG(!eglChooseConfig(d, want, &config, 1, &n) || n < 1, ERR_CANT_CREATE, "No OpenGL ES 3 here.");
++	const EGLint version[] = { EGL_CONTEXT_MAJOR_VERSION, 3, EGL_NONE };
++	_context = eglCreateContext(d, config, EGL_NO_CONTEXT, version);
++	ERR_FAIL_COND_V_MSG(_context == EGL_NO_CONTEXT, ERR_CANT_CREATE, "No OpenGL ES 3 context.");
++	const EGLint size[] = { EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE }; // (in the window's place: nobody sees it)
++	_surface = eglCreatePbufferSurface(d, config, size);
++	ERR_FAIL_COND_V(_surface == EGL_NO_SURFACE || !eglMakeCurrent(d, _surface, _surface, _context), ERR_CANT_CREATE);
++	return OK;
++}
++
++void DisplayServerOffscreen::gl_window_make_current(WindowID p_window) {
++	eglMakeCurrent(_display, _surface, _surface, _context);
++}
++
++void DisplayServerOffscreen::release_rendering_thread() {
++	eglMakeCurrent(_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++}
++
++DisplayServerOffscreen::~DisplayServerOffscreen() {
++	if (!_display) {
++		return;
++	}
++	release_rendering_thread();
++	if (_surface) {
++		eglDestroySurface(_display, _surface);
++	}
++	if (_context) {
++		eglDestroyContext(_display, _context);
++	}
++	eglTerminate(_display);
++}
++
++Vector<String> DisplayServerOffscreen::_drivers() {
++	Vector<String> v;
++	v.push_back("opengl3_es");
++	return v;
++}
++
++DisplayServer *DisplayServerOffscreen::_create(const String &p_rendering_driver, WindowMode p_mode, VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, Context p_context, int64_t p_parent_window, Error &r_error) {
++	DisplayServerOffscreen *s = memnew(DisplayServerOffscreen);
++	r_error = s->_start();
++	if (r_error != OK) {
++		memdelete(s);
++		return nullptr;
++	}
++	RasterizerGLES3::make_current(false);
++	return s;
++}
++
++void DisplayServerOffscreen::register_offscreen_driver() {
++	register_create_function("offscreen", _create, _drivers);
++}
++
++#endif
+diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/platform/linuxbsd/display_server_offscreen.h b/platform/linuxbsd/display_server_offscreen.h
+--- a/platform/linuxbsd/display_server_offscreen.h	1970-01-01 01:00:00.000000000 +0100
++++ b/platform/linuxbsd/display_server_offscreen.h	2027-01-01 02:16:08.058893151 +0100
+@@ -0,0 +1,27 @@
++/* A display that is none, for a board with no desktop: OpenGL ES straight on the graphics chip's render node, nothing on a screen.
++   What is drawn is drawn in viewports, and whoever wants it takes it from there. (fpvNOW Sim; to Godot's licence, MIT) */
++#pragma once
++
++#ifdef GLES3_ENABLED
++
++#include "servers/display_server_headless.h"
++
++class DisplayServerOffscreen : public DisplayServerHeadless {
++	GDSOFTCLASS(DisplayServerOffscreen, DisplayServerHeadless);
++
++	void *_display = nullptr, *_context = nullptr, *_surface = nullptr;
++
++	Error _start();
++	static Vector<String> _drivers();
++	static DisplayServer *_create(const String &p_rendering_driver, WindowMode p_mode, VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, Context p_context, int64_t p_parent_window, Error &r_error);
++
++public:
++	String get_name() const override { return "offscreen"; }
++	void release_rendering_thread() override;
++	void gl_window_make_current(WindowID p_window) override;
++
++	static void register_offscreen_driver();
++	~DisplayServerOffscreen();
++};
++
++#endif
+diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/platform/linuxbsd/os_linuxbsd.cpp b/platform/linuxbsd/os_linuxbsd.cpp
+--- a/platform/linuxbsd/os_linuxbsd.cpp	2027-01-01 02:16:08.027415490 +0100
++++ b/platform/linuxbsd/os_linuxbsd.cpp	2027-01-01 02:16:08.047391445 +0100
+@@ -39,6 +39,8 @@
+ #include "servers/display_server.h"
+ #include "servers/rendering_server.h"
+ 
++#include "display_server_offscreen.h"
++
+ #ifdef X11_ENABLED
+ #include "x11/detect_prime_x11.h"
+ #include "x11/display_server_x11.h"
+@@ -1295,6 +1297,10 @@
+ 	DisplayServerWayland::register_wayland_driver();
+ #endif
+ 
++#ifdef GLES3_ENABLED
++	DisplayServerOffscreen::register_offscreen_driver();
++#endif
++
+ #ifdef FONTCONFIG_ENABLED
+ #ifdef SOWRAP_ENABLED
+ #ifdef DEBUG_ENABLED
+diff -ruN -x '*.o' -x '*.gen.*' -x __pycache__ -x '*.pyc' -x '*.d' a/platform/linuxbsd/SCsub b/platform/linuxbsd/SCsub
+--- a/platform/linuxbsd/SCsub	2027-01-01 02:16:08.023620797 +0100
++++ b/platform/linuxbsd/SCsub	2027-01-01 02:16:08.046028750 +0100
+@@ -8,6 +8,7 @@
+ common_linuxbsd = [
+     "crash_handler_linuxbsd.cpp",
+     "os_linuxbsd.cpp",
++    "display_server_offscreen.cpp",
+     "freedesktop_portal_desktop.cpp",
+     "freedesktop_screensaver.cpp",
+     "freedesktop_at_spi_monitor.cpp",
