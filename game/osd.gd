@@ -17,6 +17,11 @@ var _font: Font = SystemFont.new()
 func _init() -> void:
 	_font.font_names = PackedStringArray(["DejaVu Sans Mono", "Noto Sans Mono", "monospace"])
 	_font.font_weight = 700
+	var own := OS.get_executable_path().get_base_dir().path_join("mono.ttf") # (a small board has no fonts: it comes with one)
+	if FileAccess.file_exists(own):
+		var f := FontFile.new()
+		if f.load_dynamic_font(own) == OK:
+			_font = f
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func fit(wide: bool, lines: int) -> void: # (drawn 576 high in square pixels, then squeezed into the frame)

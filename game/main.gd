@@ -58,6 +58,8 @@ func _ready() -> void:
 					_shots.append(float(x))
 	_ball.radius = Flight.RADIUS
 	_ask.shape = _ball
+	for k in range(1, 1 + int(OS.get_environment("FPVNOW_SIM_LESS"))): # (0 .. 3: less to draw, for a slow graphics chip; each has what the one before has)
+		cam.lighter(k)
 	add_child(cam)
 	add_child(sound)
 	_window()
