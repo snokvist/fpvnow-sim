@@ -53,6 +53,13 @@ field it is for. NTSC is quicker than PAL, by about 4 to 6 ms from the stick to 
 
 `godot --headless --path game --script tests/run.gd` runs the tests.
 
+### For a small board
+
+With `--plain` (fpvNOW starts it so on a board without a desktop, such as a Radxa Zero 3W) the game sends its camera's picture as it is, with no radio signal: no breaking up, no
+tearing. It also draws the same world with far less: the light at the corners of things, shadows drawn once into the ground, motors and arms drawn once, a grid for the lens, larger triangles. `--small`
+shows that on a PC; `--speed` measures how fast a computer draws, with one thing less after the other. PAL is the default there: 50 pictures a second, not 60. Godot itself needs a small
+addition, to draw without a desktop: `release/radxa/`.
+
 ## Licence
 
 GPL-2.0-only, as fpvNOW, whose code it uses; with the permission to combine it with the Godot engine ([LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md)).
