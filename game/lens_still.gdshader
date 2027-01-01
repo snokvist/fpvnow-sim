@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The motors and arms alone, drawn once for a small board: camera.gd
 shader_type canvas_item;
-render_mode blend_disabled;
+render_mode unshaded, blend_disabled;
 
 #include "res://lens.gdshaderinc"
 

@@ -176,7 +176,75 @@ func _shadow_map(field: ShaderMaterial) -> void:
 	i.generate_mipmaps()
 	field.set_shader_parameter("shadows", ImageTexture.create_from_image(i))
 
+static func _grass(i: int, j: int, second: int) -> Color: # of a cell's two triangles
+	# mown stripes to tell the speed by, and no two patches alike
+	var tint := 0.5 + 0.5 * sin(i * 12.9898 + j * 78.233 + (3 if second else 1) * 3.1)
+	var stripe := 0.045 if (i + j) % 2 == 0 else 0.0
+	return Color(0.20 + 0.04 * tint + stripe, 0.32 + 0.05 * tint + stripe, 0.12 + 0.02 * tint + stripe * 0.5)
+
+static func _on_screen(c: Vector3) -> Vector3:
+	var s := Color(c.x, c.y, c.z).linear_to_srgb()
+	return Vector3(s.r, s.g, s.b)
+
+# The field for a small board: its corners carry the heights only, each once, in pieces so that what is not seen is left out. The triangles' colours
+# are in a small picture, two for each cell: as they are in the shade, and (the fourth) how the sun meets them
+func _small_field(t: Track) -> void:
+	const N := Track.SIDE - 1
+	var colours := Image.create_empty(2 * N, N, false, Image.FORMAT_RGBA8)
+	var day := _v(DAY) * DAY_IS
+	var way := _way_to_sun()
+	for j in N:
+		for i in N:
+			var h := [t.corner(i, j), t.corner(i + 1, j), t.corner(i, j + 1), t.corner(i + 1, j + 1)]
+			for k in 2:
+				var n := Vector3(h[2 * k] - h[2 * k + 1], Track.CELL, h[k] - h[k + 2]).normalized()
+				var shade := _on_screen(_v(_grass(i, j, k)) * day)
+				colours.set_pixel(2 * i + k, j, Color(shade.x, shade.y, shade.z, pow(maxf(n.dot(way), 0.0), 1.0 / 2.4)))
+	var usual := _v(Color(0.24, 0.365, 0.14))
+	var m := _small_paint(preload("res://ground.gdshader"), {"across": SHADED, "cells": ImageTexture.create_from_image(colours), "half_field": Track.HALF, "cell": Track.CELL,
+		"usual": usual.y * day.y, "haze_seen": _on_screen(_v(HAZE)), "sun_adds": _on_screen(usual * _v(SUN) * SUN_IS) / _on_screen(usual * day)})
+	_shadow_map.call_deferred(m) # (once all of them are known)
+	_pieces(t, m, "Field", 1)
+
+func coarse() -> void: # (--speed: a field of a quarter of the corners, to see what they cost)
+	if small:
+		_pieces(_track, (get_node("Field").get_child(0) as MeshInstance3D).material_override, "Coarse", 2)
+		get_node("Coarse").hide()
+
+func _pieces(t: Track, m: Material, as_part: String, step: int) -> void:
+	const EACH := 20 # cells
+	var field := Node3D.new()
+	field.name = as_part
+	add_child(field)
+	var n := EACH / step
+	var index := PackedInt32Array()
+	for y in n:
+		for x in n:
+			var k := y * (n + 1) + x
+			index.append_array([k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1])
+	for pj in range(0, Track.SIDE - 1, EACH):
+		for pi in range(0, Track.SIDE - 1, EACH):
+			var v := PackedVector3Array()
+			for y in n + 1:
+				for x in n + 1:
+					var i := pi + x * step
+					var j := pj + y * step
+					v.append(Vector3(i * Track.CELL - Track.HALF, t.corner(i, j), j * Track.CELL - Track.HALF))
+			var a := []
+			a.resize(Mesh.ARRAY_MAX)
+			a[Mesh.ARRAY_VERTEX] = v
+			a[Mesh.ARRAY_INDEX] = index
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			var piece := MeshInstance3D.new()
+			piece.mesh = mesh
+			piece.material_override = m
+			field.add_child(piece)
+
 func _field(t: Track) -> void:
+	if small:
+		_small_field(t)
+		return
 	var s := SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
 	s.set_smooth_group(-1) # (flat)
@@ -186,26 +254,18 @@ func _field(t: Track) -> void:
 			for c: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 				p.append(Vector3((i + c.x) * Track.CELL - Track.HALF, t.corner(i + c.x, j + c.y), (j + c.y) * Track.CELL - Track.HALF))
 			for tri: Array in [[0, 1, 2], [1, 3, 2]]:
-				# mown stripes to tell the speed by, and no two patches alike
-				var tint := 0.5 + 0.5 * sin(i * 12.9898 + j * 78.233 + tri[1] * 3.1)
-				var stripe := 0.045 if (i + j) % 2 == 0 else 0.0
-				s.set_color(Color(0.20 + 0.04 * tint + stripe, 0.32 + 0.05 * tint + stripe, 0.12 + 0.02 * tint + stripe * 0.5))
+				s.set_color(_grass(i, j, tri[1] / 2))
 				for k: int in tri:
 					s.add_vertex(p[k])
 	s.generate_normals()
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Field"
 	mesh.mesh = s.commit()
-	if small:
-		var m := _small_paint(preload("res://ground.gdshader"), {"across": SHADED})
-		mesh.material_override = m
-		_shadow_map.call_deferred(m) # (once all of them are known)
-	else:
-		var m := StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true
-		m.roughness = 1.0
-		m.metallic_specular = 0.0
-		mesh.material_override = m
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 1.0
+	m.metallic_specular = 0.0
+	mesh.material_override = m
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh)
 
@@ -285,6 +345,12 @@ func _trees(t: Track) -> void:
 	trunk.height = 0.3
 	trunk.radial_segments = 5
 	trunk.rings = 1
+	if small: # (the same shapes of fewer corners)
+		crown.rings = 0
+		crown.cap_top = false
+		trunk.rings = 0
+		trunk.cap_top = false
+		trunk.cap_bottom = false
 	var trees := Node3D.new()
 	trees.name = "Trees"
 	add_child(trees)

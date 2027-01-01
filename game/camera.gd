@@ -53,12 +53,15 @@ func _init(for_small := false) -> void:
 		_glass.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		add_child(_glass)
 	osd = Osd.new()
+	if small:
+		osd.material = _plain()
 	add_child(osd)
 
 func _small_lens() -> void:
 	_world.msaa_3d = Viewport.MSAA_DISABLED
 	_bent = MeshInstance2D.new()
 	_bent.texture = _world.get_texture()
+	_bent.material = _plain() # (without it Godot draws it with all of its lamps: 200 of a Mali's cycles a pixel in place of 2)
 	add_child(_bent)
 	_lens.shader = preload("res://lens_still.gdshader")
 	_still = SubViewport.new()
@@ -72,6 +75,7 @@ func _small_lens() -> void:
 	_still_on.texture = _still.get_texture()
 	var over := CanvasItemMaterial.new()
 	over.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	over.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	_still_on.material = over
 	add_child(_still_on)
 	_blades_as = ShaderMaterial.new()
@@ -79,6 +83,11 @@ func _small_lens() -> void:
 	_blades = MeshInstance2D.new()
 	_blades.material = _blades_as
 	add_child(_blades)
+
+static func _plain() -> CanvasItemMaterial:
+	var m := CanvasItemMaterial.new()
+	m.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	return m
 
 func put(w: World) -> void:
 	_world.add_child(w)
@@ -117,13 +126,13 @@ func set_lens(fov: float, warp: float, wide: bool, lines: int) -> void:
 	osd.fit(wide, lines)
 
 func _bend(edge: float, straight: float, shape: float, room: Vector2, prop: Vector3) -> void:
-	_bent.mesh = _grid(Vector2i(60, 48), func(p: Vector2) -> Vector2:
+	_bent.mesh = _grid(Vector2i(48, 36), func(p: Vector2) -> Vector2:
 			p *= Vector2(1.0, shape)
 			return Vector2(0.5, 0.5) + 0.5 * p.normalized() * tan(minf(angle_at(p.length(), edge, straight), 1.45)) / room,
 		func(p: Vector2) -> float: return 1.0 - 0.28 * pow((p * Vector2(1.0, shape)).length() / Vector2(1.0, shape).length(), 3.0))
 	const LEAN := 0.17 # (lens.gdshaderinc's)
 	var up := Vector3(0, -cos(LEAN), sin(LEAN))
-	_blades.mesh = _grid(Vector2i(72, 58), func(p: Vector2) -> Vector2: return (p + Vector2.ONE) / 2, func(_p: Vector2) -> float: return 1.0,
+	_blades.mesh = _grid(Vector2i(40, 32), func(p: Vector2) -> Vector2: return (p + Vector2.ONE) / 2, func(_p: Vector2) -> float: return 1.0,
 		func(p: Vector2) -> bool:
 			p *= Vector2(1.0, shape)
 			var angle := angle_at(p.length(), edge, straight)
@@ -152,19 +161,23 @@ func _grid(n: Vector2i, looks: Callable, light: Callable, wanted := Callable()) 
 			c.append(Color(l, l, l))
 			is_wanted.append(wanted.is_null() or wanted.call(p))
 	var i := PackedInt32Array()
+	var at_last := {} # (a corner that nothing uses is left out: each costs as much as many pixels)
 	for y in n.y:
 		for x in n.x:
 			var k := y * (n.x + 1) + x
 			if is_wanted[k] or is_wanted[k + 1] or is_wanted[k + n.x + 1] or is_wanted[k + n.x + 2]:
-				i.append_array([k, k + 1, k + n.x + 2, k, k + n.x + 2, k + n.x + 1])
+				for j: int in [k, k + 1, k + n.x + 2, k, k + n.x + 2, k + n.x + 1]:
+					if not at_last.has(j):
+						at_last[j] = at_last.size()
+					i.append(at_last[j])
 	var m := ArrayMesh.new()
 	if i.is_empty():
 		return m
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = v
-	a[Mesh.ARRAY_TEX_UV] = uv
-	a[Mesh.ARRAY_COLOR] = c
+	a[Mesh.ARRAY_VERTEX] = PackedVector2Array(at_last.keys().map(func(j: int) -> Vector2: return v[j]))
+	a[Mesh.ARRAY_TEX_UV] = PackedVector2Array(at_last.keys().map(func(j: int) -> Vector2: return uv[j]))
+	a[Mesh.ARRAY_COLOR] = PackedColorArray(at_last.keys().map(func(j: int) -> Color: return c[j]))
 	a[Mesh.ARRAY_INDEX] = i
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return m
@@ -219,6 +232,7 @@ func lighter(kind: int) -> String:
 		return ""
 	if kind == -1:
 		_full = _world.size
+		w.coarse()
 	match kind:
 		1: _world.size = Vector2i(_full * 0.7)
 		2: _world.size = Vector2i(_full * 0.52)
@@ -232,9 +246,12 @@ func lighter(kind: int) -> String:
 		6: osd.hide()
 		7: w.show_part("Trees", false)
 		8: w.show_part("Sky", false)
-		9: w.show_part("Field", false)
-		10: w.hide()
-		11: _bent.hide()
-		12: return ""
+		9:
+			w.show_part("Field", false)
+			w.show_part("Coarse", true)
+		10: w.show_part("Coarse", false)
+		11: w.hide()
+		12: _bent.hide()
+		13: return ""
 	return ["as it is on a PC" if not small else "small", "the world at 70 %", "the world at 52 %", "70 %, smoothed edges", "70 %, without the propellers", "... nor motors and arms",
-		"... nor text", "... nor trees", "... nor sky", "... nor field", "... nor anything", "... nor the lens"][maxi(kind, 0)] + " (%d x %d)" % [_world.size.x, _world.size.y]
+		"... nor text", "... nor trees", "... nor sky", "... the field with a quarter of its corners", "... nor field", "... nor anything", "... nor the lens"][maxi(kind, 0)] + " (%d x %d)" % [_world.size.x, _world.size.y]
