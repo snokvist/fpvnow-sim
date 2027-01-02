@@ -5,7 +5,7 @@ class_name Flight
 extends RefCounted
 
 const HZ := 1200                # steps a second: 24 for each field of PAL's video, 20 for NTSC's
-const MASS := 0.68
+const MASS := 0.70             # kg, what INERTIA is of: it hovers at 30 % then. Another weight comes from `hover_at`
 const G := 9.81
 const THRUST := 15.0           # N, each motor at full speed, standing
 const ARM := 0.08              # m, a motor from the middle, along each axis
@@ -21,7 +21,7 @@ const PITCH_SPEED := 65.0      # m/s of air along the propellers' axis at which 
 const DRIVEN := 0.3            # ... but so much of the pull stays: that air also drives them, and it can still be turned
 const WAKE := 22.0             # m/s, the air they blow down at full speed. Sinking into it as fast as that, they shake
 const SHAKE := 2.5             # how much of the thrust that takes and gives
-const DRAG := Vector3(0.006, 0.014, 0.006) # N/(m/s)^2: flat, it falls at 21 m/s at most
+const DRAG := Vector3(0.006, 0.014, 0.006) # N/(m/s)^2: flat, it falls at 22 m/s at most if it weighs MASS
 const ROTOR_DRAG := 0.08       # N/(m/s), across the propellers at full speed; less as they are slower
 const RADIUS := 0.14
 const BOUNCE := 0.15           # of the speed into the ground, back up; a wreck stays down
@@ -31,6 +31,14 @@ var rates := Vector3(70, 670, 0.0)
 var yaw_rates := Vector3(70, 500, 0.0)
 
 var wash := 0.5                # how much of that shaking there is: 0 none, 1 all
+
+var mass := MASS               # kg: by hover_at
+var heavy := 1.0               # ... of MASS: it is as much harder to turn, and its controller knows that, as one tuned for it
+
+var breeze := 0.0              # m/s, the wind from some 5 m up, on average
+var wind_way := Vector3.RIGHT  # ... where it blows to
+var wind := Vector3.ZERO       # m/s, where the quad is now (blow)
+var _blown := 0.0              # s, since it began to
 
 var tick := 1.0 / HZ           # s, a step: with NTSC a thousandth more, as its field is
 
@@ -70,6 +78,22 @@ static func rate_of(stick: float, r: Vector3) -> float: # rad/s
 	var e := x * (pow(x, 5) * r.z + x * (1.0 - r.z))
 	return deg_to_rad(signf(stick) * (x * r.x + maxf(0.0, r.y - r.x) * e))
 
+# The throttle (0 .. 1) that holds it in still air: what a pilot reads off the real one's OSD, where its weight takes scales
+func hover_at(thr: float) -> void:
+	mass = 4.0 * THRUST * pow(IDLE + thr * (1.0 - IDLE), 2) / G
+	heavy = mass / MASS
+
+# The wind `height` m over the ground, dt s later: less of it near the ground, and never the same for long, in strength and in where it goes.
+# (Sums of slow waves that do not fit each other: no dice, so `like` has all of it)
+func blow(height: float, dt: float) -> void:
+	_blown += dt
+	if breeze <= 0.0:
+		wind = Vector3.ZERO
+		return
+	var gust := 1.0 + 0.22 * sin(0.63 * _blown) + 0.16 * sin(1.71 * _blown + 1.0) + 0.10 * sin(4.3 * _blown + 2.0)
+	var aside := 0.16 * sin(0.41 * _blown + 0.5) + 0.10 * sin(1.27 * _blown + 3.0) # rad
+	wind = wind_way.rotated(Vector3.UP, aside) * breeze * gust * lerpf(0.4, 1.0, clampf(height / 5.0, 0.0, 1.0))
+
 func rotor_drag() -> float: # N/(m/s), now
 	return ROTOR_DRAG * (motors[0] + motors[1] + motors[2] + motors[3]) / 4.0
 
@@ -98,6 +122,12 @@ func like(f: Flight) -> void:
 	_chance.state = f._chance.state
 	_turning = f._turning
 	wash = f.wash
+	mass = f.mass
+	heavy = f.heavy
+	breeze = f.breeze
+	wind_way = f.wind_way
+	wind = f.wind
+	_blown = f._blown
 	crashed = f.crashed
 	on_ground = f.on_ground
 	tick = f.tick
@@ -118,14 +148,15 @@ func step(roll: float, pitch: float, thr: float, yaw: float, arm: bool) -> void:
 	var target := Vector3(-rate_of(pitch, rates), -rate_of(yaw, yaw_rates), -rate_of(roll, rates)) if _flying else Vector3.ZERO
 	# the mixer: what each axis needs, then all four into what a motor can do (airmode: turning goes before thrust)
 	var a := (target - omega) * GAIN - _turning * DAMP + omega * AIR_DAMP
-	var body := att.inverse() * vel # (a rotation's inverse: its transpose)
+	var body := att.inverse() * (vel - wind) # through the air (a rotation's inverse: its transpose)
+	var inertia := INERTIA * heavy
 	var through := body.y / PITCH_SPEED
 	var mean := (motors[0] + motors[1] + motors[2] + motors[3]) / 4.0
 	var per := 8.0 * THRUST * maxf(0.25, mean - maxf(through, 0.0) / 2.0) # (what a motor's speed changes, less in fast air)
-	var p := a.x * INERTIA.x / (per * ARM)
-	var r := a.z * INERTIA.z / (per * ARM)
+	var p := a.x * inertia.x / (per * ARM)
+	var r := a.z * inertia.z / (per * ARM)
 	var most := minf(0.15, 0.10 + 0.4 * throttle) # (more, and it climbs with every turn, or hangs in the air with the throttle down)
-	var y := clampf(a.y * INERTIA.y / (per * SPIN), -most, most)
+	var y := clampf(a.y * inertia.y / (per * SPIN), -most, most)
 	# (nose up: the front ones; to the left: the right ones; yaw to the left: front right and rear left)
 	var m0 := p + r + y
 	var m1 := p - r - y
@@ -157,13 +188,13 @@ func step(roll: float, pitch: float, thr: float, yaw: float, arm: bool) -> void:
 	var t3 := THRUST * pull(motors[3], through) * (1.0 + _shake[3])
 	var torque := Vector3((t0 + t1 - t2 - t3) * ARM, (t0 - t1 - t2 + t3) * SPIN, (t0 - t1 + t2 - t3) * ARM)
 	var before := omega
-	omega += torque / INERTIA * tick
-	omega.y += (motors[0] - motors[1] - motors[2] + motors[3] - spun) * KICK / INERTIA.y
+	omega += torque / inertia * tick
+	omega.y += (motors[0] - motors[1] - motors[2] + motors[3] - spun) * KICK / inertia.y
 	omega -= omega * AIR_DAMP * tick
 	_turning = (omega - before) / tick
 	var across := rotor_drag()
 	var force := Vector3(-body.x * (DRAG.x * absf(body.x) + across), t0 + t1 + t2 + t3 - DRAG.y * body.y * absf(body.y), -body.z * (DRAG.z * absf(body.z) + across))
-	vel += (att * force / MASS + Vector3(0, -G, 0)) * tick
+	vel += (att * force / mass + Vector3(0, -G, 0)) * tick
 	pos += vel * tick
 	var turn := omega.length()
 	if turn > 1e-6:
@@ -206,6 +237,6 @@ func hit(point: Vector3, normal: Vector3) -> void:
 	var push := normal * into * (1.1 if crashed else 1.35) - slide * 0.25
 	vel += push
 	var lever := (point - pos).limit_length(RADIUS)
-	omega += ((att.inverse() * lever.cross(push * MASS)) / INERTIA * 0.35).limit_length(25.0)
-	if crashed: # (lying on it: as on the ground)
+	omega += ((att.inverse() * lever.cross(push * mass)) / (INERTIA * heavy) * 0.35).limit_length(25.0)
+	if crashed or not _flying: # (lying on it: as on the ground. Else the wind, pushing it over its own rubbing, spins it for ever)
 		omega *= 0.95

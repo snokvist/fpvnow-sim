@@ -44,6 +44,7 @@ var flags := PackedVector3Array()
 var start: Vector3                # on the ground, facing gate 0
 var start_dir: Vector3
 var antenna: Vector3              # the receiver's
+var wind_way: Vector3             # where the wind blows to, if there is any
 var tries := 0
 var _heights := PackedFloat32Array()
 var _waves: Array[Vector4] = []
@@ -257,6 +258,7 @@ func _finish() -> void:
 			p.y = height(p.x, p.z)
 			trees.append(p)
 			tree_heights.append(high)
+	wind_way = Vector3.RIGHT.rotated(Vector3.UP, _between(0, TAU))
 
 func _clear(p: Vector3, room: float) -> bool:
 	for q in line:

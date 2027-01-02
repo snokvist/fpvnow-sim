@@ -19,7 +19,7 @@ const PAGES := {
 	"CAMERA": [["ANGLE", "tilt", 0, 60, 1], ["LENS", "fov", 80, 150, 1], ["WARP", "warp", 0, 1, 0.05], ["SHAPE", "wide", "4:3", "16:9"]],
 	"RATES": [["CENTER", "centre", 10, 500, 5], ["MAX RATE", "most", 100, 1500, 10], ["EXPO", "expo", 0, 1, 0.01],
 		["YAW CENTER", "yaw_centre", 10, 500, 5], ["YAW MAX RATE", "yaw_most", 100, 1500, 10], ["YAW EXPO", "yaw_expo", 0, 1, 0.01]],
-	"FLIGHT": [["PROP WASH", "wash", 0, 1, 0.1]],
+	"FLIGHT": [["HOVER AT, %", "hover", 20, 45, 1], ["WIND, M/S", "wind", 0, 12, 0.5], ["PROP WASH", "wash", 0, 1, 0.1]],
 	"VIDEO": [["STANDARD", "ntsc", "PAL", "NTSC"], ["SIGNAL RANGE", "reach", 0.2, 5, 0.1]],
 	"SOUND": [["VOLUME", "volume", 0, 1, 0.1]],
 }

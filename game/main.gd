@@ -97,6 +97,8 @@ func apply() -> void:
 	flight.rates = Vector3(s.v.centre, s.v.most, s.v.expo)
 	flight.yaw_rates = Vector3(s.v.yaw_centre, s.v.yaw_most, s.v.yaw_expo)
 	flight.wash = s.v.wash
+	flight.hover_at(s.v.hover / 100.0)
+	flight.breeze = s.v.wind
 	world.show_line(s.v.line)
 
 # Seconds, and the steps in it: as many in each, so that they fall alike
@@ -132,6 +134,7 @@ func new_race() -> void:
 func again() -> void:
 	_since = 0.0
 	flight.place(track.start, track.start_dir)
+	flight.wind_way = track.wind_way
 	_stick = Vector4(0, 0, -1, 0)
 	race.again()
 	world.show_next(0)
@@ -192,6 +195,7 @@ func _fly(dt: float) -> void:
 		var was := flight.pos
 		flight.step(_stick.x, _stick.y, _stick.z, _stick.w, not _flown or each[5 * i + 4] > 0.0)
 		if look:
+			flight.blow(flight.pos.y - track.height(flight.pos.x, flight.pos.z), _steps_a_hit() * flight.tick)
 			flight.ground(track.height(flight.pos.x, flight.pos.z), track.up(flight.pos.x, flight.pos.z), _steps_a_hit() * flight.tick)
 			_look_out()
 		if not flight.crashed and race.step(was, flight.pos, flight.tick):

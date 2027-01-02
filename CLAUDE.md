@@ -23,6 +23,9 @@ quad's and hands back the sticks of an ExpressLRS radio, heard over the air or b
 - `track.gd` must give the same track for the same code for ever: no engine randomness in it. The test has a checksum (`KNOWN`).
 - Rates, thrust, drag, prop wash: the constants on top of `flight.gd`. More `GAIN` alone swings past; it goes with `DAMP`. The wash is random, but each `Flight` has
   the same, and `like` copies it: what the camera shows ahead is what comes.
+- Wind: `Flight.blow`, each time `main.gd` looks at the ground; drag and the propellers' pull go by the speed through the air, not over the ground. What is new in `Flight` has to go into `like` too, or the camera
+  shows another flight. `hover_at` sets the weight; the turning inertia goes with it, and the controller knows it, so roll and pitch feel alike. Yaw does not: the propellers
+  turn a heavy one more slowly.
 - The signal: `main.gd` `_radio` says each frame what comes straight and what is thrown back; `native/fading.h` adds them each 0.4 ms, asked by the
   link's thread, as a fade lasts a few ms: bands in the picture. Set once a frame, it only flickered as a whole.
 - What is in the way of the signal: `World.in_the_way`; each solid thing has its dB as `meta` (`_solid`), so a new one needs them too.

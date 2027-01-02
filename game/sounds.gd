@@ -65,7 +65,7 @@ func fly(f: Flight, dt: float) -> void:
 		mean += m / 4.0
 		_motors[i].pitch_scale = maxf(0.05, m * FULL / TURNS)
 		_motors[i].volume_db = linear_to_db(maxf(0.0001, loud * 0.35 * pow(m, 1.2)))
-	var v := f.vel.length()
+	var v := (f.vel - f.wind).length()
 	_air.pitch_scale = clampf(0.6 + v / 40.0, 0.6, 1.8)
 	_air.volume_db = linear_to_db(maxf(0.0001, loud * minf(0.25 * mean * mean + v * v / 5000.0, 0.5)))
 	var broke := f.crashed and not _crashed

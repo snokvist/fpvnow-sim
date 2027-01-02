@@ -41,7 +41,9 @@ other's way.) With a keyboard, in the game's window: M, the arrows, Enter, Escap
   the one after it. Off as it comes.
 - **Camera**: its angle, the lens in degrees, how much it bends, 4:3 or 16:9 (fpvNOW follows).
 - **Rates**: as Betaflight's *Actual* rates.
-- **Flight**: how much it shakes in its own prop wash, as when you catch a fall; 0 is none.
+- **Flight**: **Hover at**, the throttle at which it hangs in still air: take the figure from your own quad's OSD, and it weighs as much for its thrust as yours (30 % is 700 g); a heavy one yaws more slowly.
+  **Wind**, in metres a second, up to 12; 0 is none, as it comes. It is gusty, weaker near the ground, and blows the same way for everyone on the same track: the pink flags point there.
+  **Prop wash**: how much it shakes in its own, as when you catch a fall; 0 is none. Best laps are kept by the track alone, whatever the wind and the weight.
 - **Video**: NTSC (as it comes) or PAL, and how far the signal reaches: more than 1 for a cleaner picture, less for a worse one.
 - **Sound**: how loud; 0 is off. What you record in fpvNOW has it all the same, as loud as it is made.
 
@@ -52,7 +54,7 @@ field it is for. NTSC is quicker than PAL, by about 4 to 6 ms from the stick to 
 
 ## Inside
 
-- `game/flight.gd`: the quad, 1200 steps a second, 24 for each field of PAL and 20 of NTSC (half as many on a small board): four motors, a rate controller with airmode, thrust, drag and prop wash. A 5 inch on 6S, 680 g.
+- `game/flight.gd`: the quad, 1200 steps a second, 24 for each field of PAL and 20 of NTSC (half as many on a small board): four motors, a rate controller with airmode, thrust, drag, prop wash and wind. A 5 inch on 6S, 700 g unless it is to hover elsewhere.
 - `game/main.gd`: a frame for each field of video. The steps since the last one each take the stick of their own moment; the camera shows the quad half a field on.
 - `game/track.gd`: field and course from the code. It throws away what cannot be flown: turns too tight, gates in each other's way.
 - `game/pilot.gd`: flies the racing line by the sticks alone, for the demo and the tests.
