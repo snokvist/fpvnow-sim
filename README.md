@@ -52,7 +52,7 @@ field it is for. NTSC is quicker than PAL, by about 4 to 6 ms from the stick to 
 
 ## Inside
 
-- `game/flight.gd`: the quad, 1200 steps a second, 24 for each field of PAL and 20 of NTSC: four motors, a rate controller with airmode, thrust, drag and prop wash. A 5 inch on 6S, 680 g.
+- `game/flight.gd`: the quad, 1200 steps a second, 24 for each field of PAL and 20 of NTSC (half as many on a small board): four motors, a rate controller with airmode, thrust, drag and prop wash. A 5 inch on 6S, 680 g.
 - `game/main.gd`: a frame for each field of video. The steps since the last one each take the stick of their own moment; the camera shows the quad half a field on.
 - `game/track.gd`: field and course from the code. It throws away what cannot be flown: turns too tight, gates in each other's way.
 - `game/pilot.gd`: flies the racing line by the sticks alone, for the demo and the tests.
@@ -67,7 +67,7 @@ field it is for. NTSC is quicker than PAL, by about 4 to 6 ms from the stick to 
 ### For a small board
 
 With `--plain` (fpvNOW starts it so on a board without a desktop, such as a Radxa Zero 3W) the game sends its camera's picture as it is, with no radio signal: no breaking up, no
-tearing. It also draws the same world with far less: the light at the corners of things, shadows drawn once into the ground, motors and arms drawn once, a grid for the lens, larger triangles. `--small`
+tearing. It also draws the same world with far less: the light at the corners of things, shadows drawn once into the ground, motors and arms drawn once, a coarse grid for the lens, larger triangles. `--small`
 shows that on a PC. The sun itself is not in its sky, and *Signal range* in the menu does nothing there; `--speed` measures how fast a computer draws, with one thing less after the other. PAL is the default there: 50 pictures a second, not 60. Godot itself needs a small
 addition, to draw without a desktop: `release/radxa/build.sh` builds it and the game for the board, on a PC.
 

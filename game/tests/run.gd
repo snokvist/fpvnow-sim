@@ -57,6 +57,19 @@ func _flight() -> void:
 		if at == 0 and -f.omega.z > 0.63 * deg_to_rad(670): at = i * 1000 / Flight.HZ
 	print("roll: 63 %% after %d ms, at most %.0f of 670 deg/s, then %.0f; hover at %.2f" % [at, rad_to_deg(most), rad_to_deg(-f.omega.z), hover])
 	check(at < 40 and most < deg_to_rad(710) and absf(-f.omega.z - deg_to_rad(670)) < 0.05, "roll")
+	# a small board takes half as many steps (main.gd): it has to fly the same
+	var turned: Array[float] = []
+	for hz: int in [Flight.HZ, Flight.HZ / 2]:
+		var g := Flight.new()
+		g.tick = 1.0 / hz
+		g.place(Vector3(0, 100, 0), Vector3.FORWARD)
+		g.step(0, 0, -1, 0, true)
+		var all := 0.0
+		for i in hz * 7 / 10: # (a flick, and its end)
+			g.step(1 if i < hz * 4 / 10 else 0, 0, low, 0, true)
+			all -= g.omega.z * g.tick
+		turned.append(rad_to_deg(all))
+	check(absf(turned[0] - turned[1]) < 1.0, "half the steps: a flick turns %.1f degrees, not %.1f" % [turned[1], turned[0]])
 	most = 0.0
 	for i in _ms(300):
 		f.step(0, 0, low, 0, true)

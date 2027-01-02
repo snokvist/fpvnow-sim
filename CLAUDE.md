@@ -18,7 +18,7 @@ quad's and hands back the sticks of an ExpressLRS radio, heard over the air or b
 - `external/fpvnow` is a submodule: the game compiles `sim/link.cpp` and `sim/transmitter.cpp` from there. Both sides must agree on `sim/protocol.h` (`kVersion`).
   A change to the link goes into fpvNOW first; then move the submodule.
 - A frame (`main.gd`): `wait_field` waits for a field of video to begin, then until there is just time to draw (`native/fpv_link.cpp`); the world does the
-  steps of that field (1200 a second: 20 NTSC, 24 PAL), **each with the stick of its own moment**; the camera shows it half a field further on.
+  steps of that field (1200 a second: 20 NTSC, 24 PAL; a small board half as many), **each with the stick of its own moment**; the camera shows it half a field further on.
   One stick value for all steps of a frame made the same flick turn 53 to 66 degrees: do not go back to that.
 - `track.gd` must give the same track for the same code for ever: no engine randomness in it. The test has a checksum (`KNOWN`).
 - Rates, thrust, drag, prop wash: the constants on top of `flight.gd`. More `GAIN` alone swings past; it goes with `DAMP`. The wash is random, but each `Flight` has
@@ -29,7 +29,8 @@ quad's and hands back the sticks of an ExpressLRS radio, heard over the air or b
 - The fly line: `World.show_line`, `dots.gdshader` for both renderers. Under the racing line, and its dots as large near as far: on it and of one size, they filled the picture.
 - Sound (`sounds.gd`): loops made at the start, played faster and slower by the engine. Nothing is made in a frame: that would be delay.
 - A small board (`World.small`, by `--plain` or `--small`): the same look from other shaders (`flat`, `ground`, `sky`, `lens_*`) and meshes. What costs there, measured on a Mali-G52:
-  corners (0.2 us each), each thing drawn (0.1 ms of the processor), any 2D drawing without "unshaded", fetching a picture (28 ms: so `native/gpu_pictures.h`). In Godot's OpenGL renderer ALBEDO is as
+  triangles, and not how they are coloured: for each tile of 16 x 16 pixels it goes through all those near it (plain green grass saved 0.2 ms, fewer triangles 6), a picture over some 1010 wide
+  (three times as long), each thing drawn (0.1 ms of the processor), any 2D drawing without "unshaded", fetching a picture (28 ms: so `native/gpu_pictures.h`). In Godot's OpenGL renderer ALBEDO is as
   on the screen, not linear. After a change to the scene's look, change both, and compare `--shots` of both.
 - What a picture costs on a PC (Radeon 760M, 2 ms of the graphics chip): pixels with their smoothed edges, hardly triangles, shadows or trees. Each thing drawn costs the
   processor: what never changes is joined (`world.gd`, `_put_boxes`). `--speed` before and after a change to the scene; `--shots` of both for its look.
