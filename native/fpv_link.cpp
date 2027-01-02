@@ -4,6 +4,7 @@
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/packed_vector2_array.hpp>
 
 #include <dlfcn.h>
 
@@ -87,6 +88,12 @@ public:
   String give_problem() const { return String::utf8(_gpu.problem.c_str()); }
   // The signal over the noise, dB: what comes straight and what is thrown back (fading.h); the quad's speed, m/s
   void air(double straight, double thrown, double speed) { _straight = straight, _thrown = thrown, _speed = speed; }
+  // What the mixer made since the last call, for fpvNOW's recording
+  void sound(const PackedVector2Array &a, double rate) {
+    static_assert(sizeof(Vector2) == 2 * sizeof(float));
+    if (_link && !a.is_empty())
+      _link->sound(reinterpret_cast<const float *>(a.ptr()), static_cast<size_t>(a.size()), static_cast<uint32_t>(rate));
+  }
   void wide(bool w) {
     if (_link)
       _link->wide(w);
@@ -157,6 +164,7 @@ protected:
     ClassDB::bind_method(D_METHOD("give", "id", "size", "wait"), &FpvLink::give);
     ClassDB::bind_method(D_METHOD("give_problem"), &FpvLink::give_problem);
     ClassDB::bind_method(D_METHOD("air", "straight", "thrown", "speed"), &FpvLink::air);
+    ClassDB::bind_method(D_METHOD("sound", "frames", "rate"), &FpvLink::sound);
     ClassDB::bind_method(D_METHOD("wide", "on"), &FpvLink::wide);
     ClassDB::bind_method(D_METHOD("wait_field"), &FpvLink::wait_field);
     ClassDB::bind_static_method("FpvLink", D_METHOD("withdraw", "display", "window"), &FpvLink::withdraw);

@@ -43,7 +43,7 @@ other's way.) With a keyboard, in the game's window: M, the arrows, Enter, Escap
 - **Rates**: as Betaflight's *Actual* rates.
 - **Flight**: how much it shakes in its own prop wash, as when you catch a fall; 0 is none.
 - **Video**: NTSC (as it comes) or PAL, and how far the signal reaches: more than 1 for a cleaner picture, less for a worse one.
-- **Sound**: how loud; 0 is off.
+- **Sound**: how loud; 0 is off. What you record in fpvNOW has it all the same, as loud as it is made.
 
 All of it is kept, with your best laps, in `~/.local/share/godot/app_userdata/fpvNOW Sim/settings.cfg`. What the command line says (`--track CODE --wide --pal`) is for that time only.
 
@@ -58,7 +58,7 @@ field it is for. NTSC is quicker than PAL, by about 4 to 6 ms from the stick to 
 - `game/pilot.gd`: flies the racing line by the sticks alone, for the demo and the tests.
 - `game/world.gd`: what is seen of it, by day or night; `game/glow.gdshader`: the gates' light at night. What is in the way of the signal takes its share: a gate's side little, a tree by how much of it there is, and several of them add up.
 - `game/lens.gdshader`: the lens, and the two propellers in the picture's corners.
-- `game/sounds.gd`: the motors, the air, knocks and gates, made at the start; from the speakers, not by the video's sound carrier.
+- `game/sounds.gd`: the motors, the air, knocks and gates, made at the start; from the speakers, not by the video's sound carrier. fpvNOW gets it from the mixer, for its recordings.
 - `game/menu.gd`: the menu, by sticks or keys; `game/osd.gd` writes it.
 - `native/`: fpvNOW's `sim/link.h` for Godot, and `fading.h`: the signal and its reflections, some thousand times a second.
 

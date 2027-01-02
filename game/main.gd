@@ -156,6 +156,7 @@ func _process(delta: float) -> void:
 	if not _plain: # (there is no signal)
 		_radio(dt)
 	sound.fly(flight)
+	link.sound(sound.made(), AudioServer.get_mix_rate())
 	_menu(dt)
 	_write()
 	_send()
