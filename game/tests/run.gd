@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_pilot()
 	await _world()
 	_night()
+	_ground()
 	_settings()
 	_menu()
 	await _game()
@@ -70,6 +71,20 @@ func _flight() -> void:
 			all -= g.omega.z * g.tick
 		turned.append(rad_to_deg(all))
 	check(absf(turned[0] - turned[1]) < 1.0, "half the steps: a flick turns %.1f degrees, not %.1f" % [turned[1], turned[0]])
+	# ... and its own wake shakes it as hard: sinking into it for 20 s
+	var shaken: Array[float] = []
+	for hz: int in [Flight.HZ, Flight.HZ / 2]:
+		var g := Flight.new()
+		g.tick = 1.0 / hz
+		g.place(Vector3.ZERO, Vector3.FORWARD)
+		g.step(0, 0, -1, 0, true)
+		var all := 0.0
+		for i in hz * 20:
+			g.vel = Vector3(0, -Flight.WAKE * (g.motors[0] + g.motors[1] + g.motors[2] + g.motors[3]) / 4.0, 0)
+			g.step(0, 0, low, 0, true)
+			all += g._shake[0] * g._shake[0]
+		shaken.append(sqrt(all / (hz * 20)))
+	check(absf(shaken[1] / shaken[0] - 1.0) < 0.1, "half the steps: the wake shakes it %.2f times as hard" % (shaken[1] / shaken[0]))
 	most = 0.0
 	for i in _ms(300):
 		f.step(0, 0, low, 0, true)
@@ -275,6 +290,27 @@ func _tracks() -> void:
 	check(Track.clean("a b-1_é") == "AB1" and Track.random_code().length() == 4, "codes")
 
 const KNOWN := 1685786
+
+# A small board's ground: what is flown over is what is drawn
+func _ground() -> void:
+	World.small = true
+	for code: String in ["K7F2", "T1", "T2"]:
+		var t := Track.new(code)
+		var w := World.new(t)
+		var most := 0.0
+		for piece: MeshInstance3D in w.get_node("Field").get_children():
+			var a := piece.mesh.surface_get_arrays(0)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			for k in range(0, index.size(), 3):
+				var p := v[index[k]]
+				var q := v[index[k + 1]]
+				var r := v[index[k + 2]]
+				for at: Vector3 in [(p + q + r) / 3, p.lerp(q, 0.3), q.lerp(r, 0.3), r.lerp(p, 0.3)]:
+					most = maxf(most, absf(t.height(at.x, at.z) - at.y))
+		check(most < 0.02, "%s: the ground is up to %.2f m from where it is drawn" % [code, most])
+		w.free()
+	World.small = false
 
 # By night each gate has its light, in the colour of its turn; by day there is none. What can be hit is the same
 func _night() -> void:
