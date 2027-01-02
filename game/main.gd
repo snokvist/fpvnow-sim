@@ -4,8 +4,6 @@
 #   for a small board: [--plain] [--small] [--speed]
 extends Control
 
-const STEPS_A_HIT := 4 # (steps from one look for things in the way to the next)
-
 var s := Settings.new()
 var link := FpvLink.new()
 var flight := Flight.new()
@@ -106,7 +104,10 @@ func _field() -> float:
 	return 1001.0 / 60000.0 if s.v.ntsc else 0.02
 
 func _steps_a_field() -> int:
-	return 20 if s.v.ntsc else 24
+	return (20 if s.v.ntsc else 24) / (2 if World.small else 1) # (1200 a second; a small board has 600, which fly the same: tests/run.gd)
+
+func _steps_a_hit() -> int: # from one look for things in the way to the next
+	return 2 if World.small else 4
 
 func new_track(code: String) -> void:
 	code = Track.clean(code)
@@ -180,7 +181,7 @@ func _fly(dt: float) -> void:
 	var each := link.sticks_each(steps, flight.tick)
 	for i in steps:
 		_steps += 1
-		var look := _steps % STEPS_A_HIT == 0
+		var look := _steps % _steps_a_hit() == 0
 		if _flown:
 			_stick = Vector4(each[5 * i], each[5 * i + 1], each[5 * i + 2], each[5 * i + 3])
 		elif look:
@@ -190,7 +191,7 @@ func _fly(dt: float) -> void:
 		var was := flight.pos
 		flight.step(_stick.x, _stick.y, _stick.z, _stick.w, not _flown or each[5 * i + 4] > 0.0)
 		if look:
-			flight.ground(track.height(flight.pos.x, flight.pos.z), track.up(flight.pos.x, flight.pos.z), STEPS_A_HIT * flight.tick)
+			flight.ground(track.height(flight.pos.x, flight.pos.z), track.up(flight.pos.x, flight.pos.z), _steps_a_hit() * flight.tick)
 			_look_out()
 		if not flight.crashed and race.step(was, flight.pos, flight.tick):
 			world.show_next(race.next)
@@ -219,7 +220,7 @@ func _menu(dt: float) -> void:
 # Gates, trees and flags
 func _look_out() -> void:
 	_ask.transform = Transform3D(Basis.IDENTITY, flight.pos)
-	_ask.motion = flight.vel * flight.tick * STEPS_A_HIT
+	_ask.motion = flight.vel * flight.tick * _steps_a_hit()
 	var space := cam.space()
 	var far := space.cast_motion(_ask)[1]
 	if far < 1.0: # (just into it: further, and it might be nearer to the other side)

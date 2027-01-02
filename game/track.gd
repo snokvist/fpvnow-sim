@@ -110,27 +110,34 @@ func corners() -> PackedFloat32Array: # SIDE to a row
 func corner(i: int, j: int) -> float:
 	return _heights[clampi(j, 0, SIDE - 1) * SIDE + clampi(i, 0, SIDE - 1)]
 
-# For a small board, which draws the ground with larger triangles: 2 cells wide where the course is, 4 outside. Here too, so that what is flown over is what
-# is seen. The heights change by some centimetres; gates and trees stand where they stood
+# For a small board, which draws the ground with larger triangles: 2 cells wide where the course is, 8 on the hills around it. Here too, so that what is
+# flown over is what is seen. The course's heights change by some centimetres, and its gates stand where they stood; the hills' by more, in the field's corners by some 18 m,
+# and their trees with them
 const COURSE := 40 # from which corner on (and as far from the other side)
+const FINE := 2
+const ROUGH := 8
 func coarser() -> void:
-	var was := _heights.duplicate()
-	for j in SIDE:
-		for i in SIDE:
-			var inside := mini(mini(i, j), SIDE - 1 - maxi(i, j)) > COURSE
-			var n := 2 if inside else 4
-			var a := mini(i / n * n, SIDE - 1 - n)
-			var b := mini(j / n * n, SIDE - 1 - n)
-			var u := float(i - a) / n
-			var v := float(j - b) / n
-			var k := b * SIDE + a
-			var p := was[k + n]
-			var q := was[k + n * SIDE]
-			_heights[j * SIDE + i] = was[k] * (1 - u - v) + p * u + q * v if u + v <= 1.0 else was[k + n * SIDE + n] * (u + v - 1) + q * (1 - u) + p * (1 - v)
+	for inside: bool in [false, true]: # (the hills first: the course's triangles meet them where they are then)
+		var n := FINE if inside else ROUGH
+		var was := _heights.duplicate()
+		for j in SIDE:
+			for i in SIDE:
+				if (mini(mini(i, j), SIDE - 1 - maxi(i, j)) > COURSE) != inside:
+					continue
+				var a := mini(i / n * n, SIDE - 1 - n)
+				var b := mini(j / n * n, SIDE - 1 - n)
+				var u := float(i - a) / n
+				var v := float(j - b) / n
+				var k := b * SIDE + a
+				var p := was[k + n]
+				var q := was[k + n * SIDE]
+				_heights[j * SIDE + i] = was[k] * (1 - u - v) + p * u + q * v if u + v <= 1.0 else was[k + n * SIDE + n] * (u + v - 1) + q * (1 - u) + p * (1 - v)
 	start.y = height(start.x, start.z) + 0.05 # (what stands on it, as _finish has it)
 	antenna.y = height(antenna.x, antenna.z) + 2.0
 	for i in flags.size():
 		flags[i].y = height(flags[i].x, flags[i].z)
+	for i in trees.size():
+		trees[i].y = height(trees[i].x, trees[i].z)
 
 # The ground as it is drawn: each cell two triangles
 func height(x: float, z: float) -> float:

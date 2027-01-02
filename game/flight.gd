@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # A 5 inch quad on 6S in acro: four motors, a rate controller with airmode as a flight controller's, thrust and drag. 1200 steps a
-# second. Godot's axes: x right, y up, -z ahead. No picture and no scene in here, so that it can be tested alone.
+# second; a small board takes half as many (main.gd), so what a step does goes by `tick`, not by HZ. Godot's axes: x right, y up, -z ahead. No picture and no scene in here, so that it can be tested alone.
 class_name Flight
 extends RefCounted
 
@@ -148,6 +148,7 @@ func step(roll: float, pitch: float, thr: float, yaw: float, arm: bool) -> void:
 	# their own wake: sinking about as fast as it, in it, and not flying out of it to the side
 	var blown := WAKE * maxf(mean, 0.01)
 	var rough := wash * SHAKE * maxf(0.0, 1.0 - absf(-body.y / blown - 1.0) / 0.8) / (1.0 + (body.x * body.x + body.z * body.z) / (blown * blown))
+	rough *= sqrt(1.0 / (HZ * tick)) # (fewer throws of the dice a second, each of them harder: as strong in all)
 	for i in 4:
 		_shake[i] += (_chance.randf_range(-rough, rough) - _shake[i]) * tick * 95.0 # (some 15 times a second)
 	var t0 := THRUST * pull(motors[0], through) * (1.0 + _shake[0])

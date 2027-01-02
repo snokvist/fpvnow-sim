@@ -146,29 +146,23 @@ func _light() -> void:
 	w.environment = e
 	add_child(w)
 
-# The sky as ProceduralSkyMaterial has it, in a dome's corners
+# The sky as ProceduralSkyMaterial has it: a box around the camera, and its colours from straight down to straight up. (A dome with them at its corners
+# has many triangles, which cost a Mali more than the look at a texture: it goes through all those near a tile for each tile of 16 x 16 pixels)
 func _dome() -> void:
-	var s := SurfaceTool.new()
-	s.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const HIGH := [-90.0, -30.0, -12.0, -6.0, -3.0, -1.5, -0.01, 0.0, 4.0, 8.0, 13.0, 19.0, 26.0, 34.0, 43.0, 53.0, 65.0, 78.0, 90.0]
-	const ROUND := 48
-	for h: float in HIGH:
-		for i in ROUND + 1:
-			var d := Vector3(0, 0, -1).rotated(Vector3.RIGHT, deg_to_rad(h)).rotated(Vector3.UP, TAU * i / ROUND)
-			var c: Color = _lit.top.lerp(_lit.haze, pow(1.0 - d.y, 4.0)) if h >= 0.0 else _lit.bottom.lerp(_lit.low, pow(1.0 + d.y, 30.0))
-			s.set_color(c)
-			s.add_vertex(d * 10.0)
-	for j in HIGH.size() - 1:
-		for i in ROUND:
-			var k := j * (ROUND + 1) + i
-			for n in [0, 1, ROUND + 2, 0, ROUND + 2, ROUND + 1]:
-				s.add_index(k + n)
+	const N := 1024
+	var i := Image.create_empty(N, 1, false, Image.FORMAT_RGB8)
+	for x in N:
+		var y := (x + 0.5) / N * 2.0 - 1.0
+		i.set_pixel(x, 0, _lit.top.lerp(_lit.haze, pow(1.0 - y, 4.0)) if y >= 0.0 else _lit.bottom.lerp(_lit.low, pow(1.0 + y, 30.0)))
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE * 20.0
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://sky.gdshader")
+	m.set_shader_parameter("colours", ImageTexture.create_from_image(i))
 	m.render_priority = Material.RENDER_PRIORITY_MAX # (after all else: only where nothing is)
 	var sky := MeshInstance3D.new()
 	sky.name = "Sky"
-	sky.mesh = s.commit()
+	sky.mesh = box
 	sky.material_override = m
 	sky.custom_aabb = AABB(Vector3(-1, -1, -1) * 1e4, Vector3(1, 1, 1) * 2e4)
 	add_child(sky)
@@ -275,7 +269,7 @@ func _small_field(t: Track) -> void:
 	add_child(field)
 	for pj in range(0, N, EACH):
 		for pi in range(0, N, EACH):
-			var step := 2 if mini(mini(pi, pj), N - EACH - maxi(pi, pj)) >= Track.COURSE else 4
+			var step := Track.FINE if mini(mini(pi, pj), N - EACH - maxi(pi, pj)) >= Track.COURSE else Track.ROUGH
 			var n := EACH / step
 			var v := PackedVector3Array()
 			var index := PackedInt32Array()

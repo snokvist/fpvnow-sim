@@ -22,6 +22,7 @@ var _cover := MeshInstance3D.new()
 var _covered := [] # (what it was made for)
 var _turned := Vector2(0.1, 0.27)
 var wide_most := 1920.0 # of the straight picture, pixels
+const SMALL_MOST := 1000 # ... on a small board: from some 1010 on the same picture takes a Mali-G52 three times as long, 27 ms in place of 8
 var _full := Vector2()
 
 func _init(for_small := false) -> void:
@@ -35,13 +36,16 @@ func _init(for_small := false) -> void:
 	eye.near = 0.05
 	eye.far = 700.0
 	_world.add_child(eye)
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://cover.gdshader")
-	m.render_priority = Material.RENDER_PRIORITY_MIN # (before all else)
-	_cover.material_override = m
-	_cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_cover.custom_aabb = AABB(Vector3(-1, -1, -1) * 1e4, Vector3(1, 1, 1) * 2e4) # (always there)
-	eye.add_child(_cover)
+	if not small: # (there a pixel costs next to nothing, and the cover's triangles more than it saves)
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://cover.gdshader")
+		m.render_priority = Material.RENDER_PRIORITY_MIN # (before all else)
+		_cover.material_override = m
+		_cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_cover.custom_aabb = AABB(Vector3(-1, -1, -1) * 1e4, Vector3(1, 1, 1) * 2e4) # (always there)
+		eye.add_child(_cover)
+	else:
+		_cover.free()
 	add_child(_world) # (inside: drawn before this one)
 	_still.disable_3d = true
 	_still.transparent_bg = true
@@ -113,8 +117,11 @@ func set_lens(fov: float, warp: float, wide: bool, lines: int) -> void:
 		room = room.max(p.normalized() * tan(minf(angle, far)))
 		whole = maxf(whole, p.normalized().x * tan(minf(angle, 1.45)))
 	_world.size = Vector2i(Vector2(minf(wide_most * room.x / whole, (266.0 if small else 760.0) * room.x / (straight * edge / tan(straight * edge))), 0))
+	if small:
+		_world.size.x = mini(_world.size.x, SMALL_MOST)
 	_world.size.y = roundi(_world.size.x * room.y / room.x)
-	_cover_up(edge, straight, shape, room)
+	if not small:
+		_cover_up(edge, straight, shape, room)
 	eye.keep_aspect = Camera3D.KEEP_HEIGHT
 	eye.fov = rad_to_deg(2 * atan(room.y))
 	# the propellers: where the lens has the picture's lower corners
@@ -131,14 +138,16 @@ func set_lens(fov: float, warp: float, wide: bool, lines: int) -> void:
 		_bend(edge, straight, shape, room, Vector3(to.x, to.y, cos(a)) * 1.95)
 	osd.fit(wide, lines)
 
+# (few squares: for each tile of 16 x 16 pixels the graphics chip goes through all the triangles near it. 48 x 36 took 2 ms more, and these are mostly off
+# by less than a pixel)
 func _bend(edge: float, straight: float, shape: float, room: Vector2, prop: Vector3) -> void:
-	_bent.mesh = _grid(Vector2i(48, 36), func(p: Vector2) -> Vector2:
+	_bent.mesh = _grid(Vector2i(28, 21), func(p: Vector2) -> Vector2:
 			p *= Vector2(1.0, shape)
 			return Vector2(0.5, 0.5) + 0.5 * p.normalized() * tan(minf(angle_at(p.length(), edge, straight), 1.45)) / room,
 		func(p: Vector2) -> float: return 1.0 - 0.28 * pow((p * Vector2(1.0, shape)).length() / Vector2(1.0, shape).length(), 3.0))
 	const LEAN := 0.17 # (lens.gdshaderinc's)
 	var up := Vector3(0, -cos(LEAN), sin(LEAN))
-	_blades.mesh = _grid(Vector2i(40, 32), func(p: Vector2) -> Vector2: return (p + Vector2.ONE) / 2, func(_p: Vector2) -> float: return 1.0,
+	_blades.mesh = _grid(Vector2i(20, 16), func(p: Vector2) -> Vector2: return (p + Vector2.ONE) / 2, func(_p: Vector2) -> float: return 1.0,
 		func(p: Vector2) -> bool:
 			p *= Vector2(1.0, shape)
 			var angle := angle_at(p.length(), edge, straight)
