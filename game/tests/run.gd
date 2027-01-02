@@ -216,6 +216,7 @@ func _flight() -> void:
 
 # It hovers at the throttle that was asked for, and turns as fast whatever it weighs
 func _weight() -> void:
+	var knocked: Array[Vector3] = []
 	for thr: float in [0.20, 0.30, 0.45]:
 		var f := Flight.new()
 		f.hover_at(thr)
@@ -242,6 +243,12 @@ func _weight() -> void:
 			f.step(0.3, 0, 0, 0, true)
 			g.step(0.3, 0, 0, 0, true)
 		check(f.pos == g.pos and f.att == g.att, "the camera's has the same weight")
+		var h := Flight.new()
+		h.hover_at(thr)
+		h.vel = Vector3(0, 0, -2)
+		h.hit(Vector3(0.1, 0, -0.1), Vector3.BACK)
+		knocked.append(h.omega)
+	check(knocked[0].length() > 1.0 and knocked[0].distance_to(knocked[1]) < 0.01 and knocked[0].distance_to(knocked[2]) < 0.01, "a touch turns it as much at each weight: %s" % [knocked])
 	var f := Flight.new()
 	f.hover_at(0.3)
 	check(absf(f.mass - Flight.MASS) < 0.003, "30 %% is MASS: %.3f" % f.mass)
@@ -272,6 +279,10 @@ func _wind() -> void:
 			check(gone[0].normalized().dot(f.wind_way) > 0.95 and gone[0].length() > 40 and gone[0].length() < 120, "it goes with the wind: %s" % gone[0])
 			var g := Flight.new()
 			g.like(f)
+			for k in 12: # (as main.gd looks ahead: without another blow)
+				f.step(0.3, 0, 0, 0, true)
+				g.step(0.3, 0, 0, 0, true)
+			check(f.pos == g.pos and f.vel == g.vel, "the camera's flies in the same wind")
 			f.blow(50.0, 0.01)
 			g.blow(50.0, 0.01)
 			check(f.wind == g.wind, "the camera's has the same wind")
@@ -677,6 +688,10 @@ func _game() -> void:
 	f.crashed = true
 	m._fly(0.2)
 	check((f.pos - g.pos).dot(g.dir) > 0.5 and m.race.lap == 0, "a wreck begins no lap")
+	m.s.v.wind = 12.0
+	m.apply()
+	m._fly(0.02)
+	check(f.wind.length() > 2.0, "the menu's wind blows: %.1f m/s" % f.wind.length())
 	m.queue_free()
 
 func _pilot() -> void:
