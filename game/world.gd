@@ -91,7 +91,7 @@ func _init(t: Track) -> void:
 	var pink := _paint(Color(0.95, 0.15, 0.35), 1.2 if night else 0.4)
 	for f in t.flags:
 		_box(Vector3(0.12, 4.0, 0.12), Transform3D(Basis.IDENTITY, f + Vector3(0, 2, 0)), _dark, true)
-		_box(Vector3(0.9, 1.7, 0.06), Transform3D(Basis.IDENTITY, f + Vector3(0.5, 3.1, 0)), pink)
+		_box(Vector3(0.9, 1.7, 0.06), Transform3D(Basis(Vector3.UP, atan2(-t.wind_way.z, t.wind_way.x)), f + Vector3(0, 3.1, 0) + t.wind_way * 0.5), pink) # (they show where the wind goes)
 	_box(Vector3(0.9, 0.08, 0.9), Transform3D(Basis.looking_at(t.start_dir), t.start - Vector3(0, 0.05, 0)), _paint(Color(0.45, 0.46, 0.48)))
 	# where the pilot stands, with the receiver's two antennas
 	_box(Vector3(0.5, 1.6, 0.4), Transform3D(Basis.IDENTITY, t.antenna - Vector3(0, 1.2, 0)), _paint(Color(0.2, 0.25, 0.3)), true)

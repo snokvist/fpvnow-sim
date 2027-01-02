@@ -11,6 +11,8 @@ func check(ok: bool, what: String) -> void:
 
 func _initialize() -> void:
 	_flight()
+	_weight()
+	_wind()
 	_race()
 	_tracks()
 	_pilot()
@@ -211,6 +213,84 @@ func _flight() -> void:
 		s.step(0, 0, -1, 0, false)
 		s.ground(0, Vector3.UP, 1.0 / Flight.HZ)
 	check(s.crashed and not s.armed, "a fall of 8 m breaks it")
+
+# It hovers at the throttle that was asked for, and turns as fast whatever it weighs
+func _weight() -> void:
+	for thr: float in [0.20, 0.30, 0.45]:
+		var f := Flight.new()
+		f.hover_at(thr)
+		f.place(Vector3(0, 100, 0), Vector3.FORWARD)
+		f.on_ground = false
+		f.step(0, 0, -1, 0, true)
+		for k in _ms(300):
+			f.step(0, 0, 2 * thr - 1, 0, true)
+		f.vel = Vector3.ZERO
+		for k in _ms(1000):
+			f.step(0, 0, 2 * thr - 1, 0, true)
+		check(absf(f.vel.y) < 0.02, "hover at %.0f %%: %.2f m/s after a second" % [100 * thr, f.vel.y])
+		var at := 0
+		var most := 0.0
+		for k in _ms(400):
+			f.step(1, 0, 2 * thr - 1, 0, true)
+			most = maxf(most, -f.omega.z)
+			if at == 0 and -f.omega.z > 0.63 * deg_to_rad(670): at = k * 1000 / Flight.HZ
+		print("hover at %.0f %%: %.0f g, roll: 63 %% after %d ms, at most %.0f deg/s" % [100 * thr, 1000 * f.mass, at, rad_to_deg(most)])
+		check(at < 50 and most < deg_to_rad(720) and absf(-f.omega.z - deg_to_rad(670)) < 0.1, "roll, hovering at %.0f %%" % (100 * thr))
+		var g := Flight.new()
+		g.like(f)
+		for k in 20:
+			f.step(0.3, 0, 0, 0, true)
+			g.step(0.3, 0, 0, 0, true)
+		check(f.pos == g.pos and f.att == g.att, "the camera's has the same weight")
+	var f := Flight.new()
+	f.hover_at(0.3)
+	check(absf(f.mass - Flight.MASS) < 0.003, "30 %% is MASS: %.3f" % f.mass)
+
+# It carries a level quad along until the air stands still around it; less near the ground; none if there is none; and a small board has the same
+func _wind() -> void:
+	var gone: Array[Vector3] = []
+	for hz: int in [Flight.HZ, Flight.HZ / 2]:
+		var f := Flight.new()
+		f.tick = 1.0 / hz
+		f.breeze = 6.0
+		f.wind_way = Vector3(0.6, 0, -0.8)
+		f.place(Vector3(0, 50, 0), Vector3.FORWARD)
+		f.on_ground = false
+		f.step(0, 0, -1, 0, true)
+		var least := INF
+		var most := 0.0
+		for k in hz * 20:
+			if k % (hz / 300) == 0:
+				f.blow(50.0, 1.0 / 300)
+				least = minf(least, f.wind.length())
+				most = maxf(most, f.wind.length())
+			f.step(0, 0, -0.4, 0, true)
+		gone.append(Vector3(f.pos.x, 0, f.pos.z))
+		if hz == Flight.HZ:
+			print("wind of 6 m/s: %.1f to %.1f; hands off it is %.0f m away after 20 s, at %.1f m/s" % [least, most, gone[0].length(), Vector2(f.vel.x, f.vel.z).length()])
+			check(least > 2.0 and most > 7.0 and most < 10.0, "gusts")
+			check(gone[0].normalized().dot(f.wind_way) > 0.95 and gone[0].length() > 40 and gone[0].length() < 120, "it goes with the wind: %s" % gone[0])
+			var g := Flight.new()
+			g.like(f)
+			f.blow(50.0, 0.01)
+			g.blow(50.0, 0.01)
+			check(f.wind == g.wind, "the camera's has the same wind")
+			f.blow(0.0, 0.0)
+			check(f.wind.length() < 0.5 * g.wind.length(), "less of it near the ground")
+			f.breeze = 0.0
+			f.blow(50.0, 0.01)
+			check(f.wind == Vector3.ZERO, "none")
+	check(gone[0].distance_to(gone[1]) < 0.5, "half the steps, the same wind: %s %s" % gone)
+	# it stands where it stood
+	var s := Flight.new()
+	s.breeze = 12.0
+	s.place(Vector3(0, 0.05, 0), Vector3.FORWARD)
+	for k in _ms(10000):
+		s.step(0, 0, -1, 0, true)
+		if k % 4 == 0:
+			s.blow(0.0, 4.0 / Flight.HZ)
+			s.ground(0, Vector3.UP, 4.0 / Flight.HZ)
+	check(s.pos.length() < 0.3 and s.att.y.y > 0.99, "12 m/s do not move it on the ground: %s" % s.pos)
 
 # In its own wake it shakes: caught in a fall, but not in a hover, a climb, a slow landing, with the throttle down, or switched off
 func _wash(hover: float) -> void:
@@ -600,12 +680,16 @@ func _game() -> void:
 	m.queue_free()
 
 func _pilot() -> void:
-	for code in ["K7F2", "T1", "T2", "T3", "T4", "T5"]:
+	for how: Array in [["K7F2", 0.3, 0.0], ["T1", 0.3, 0.0], ["T2", 0.3, 0.0], ["T3", 0.3, 0.0], ["T4", 0.2, 0.0], ["T5", 0.45, 0.0], ["K7F2", 0.3, 12.0], ["T1", 0.45, 12.0], ["T2", 0.2, 12.0]]: # (hover, wind)
+		var code: String = how[0]
 		var t := Track.new(code)
 		var f := Flight.new()
 		var r := Race.new(t)
 		var p := Pilot.new(t)
 		f.place(t.start, t.start_dir)
+		f.hover_at(how[1])
+		f.breeze = how[2]
+		f.wind_way = t.wind_way
 		f.step(0, 0, -1, 0, true)
 		var s := Vector4.ZERO
 		var k := 0
@@ -615,8 +699,9 @@ func _pilot() -> void:
 			var was := f.pos
 			f.step(s.x, s.y, s.z, s.w, true)
 			if k % 4 == 0:
+				f.blow(f.pos.y - t.height(f.pos.x, f.pos.z), 4 * f.tick)
 				f.ground(t.height(f.pos.x, f.pos.z), t.up(f.pos.x, f.pos.z), 4 * f.tick)
 			r.step(was, f.pos, f.tick)
 			k += 1
-		print("pilot on %s: %d gates, lap %s" % [code, t.gates.size(), Race.clock(r.last)])
+		print("pilot on %s, hover at %.0f %%, wind %.0f m/s: %d gates, lap %s" % [code, 100 * how[1], how[2], t.gates.size(), Race.clock(r.last)])
 		check(r.lap == 2 and not f.crashed, "the pilot's lap on %s: at gate %d after %d steps, %s crashed %s" % [code, r.next, k, f.pos, f.crashed])
