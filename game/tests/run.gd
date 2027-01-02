@@ -515,7 +515,12 @@ func _sound() -> void:
 	f.vel = Vector3(0, 0, -45)
 	for i in 4:
 		f.motors[i] = 1.0
-	x.fly(f)
+	# ... but it begins softly, whatever the motors do in the first frames
+	x.fly(f, 0.1)
+	x.fly(f, 0.1)
+	check(x._motors[0].volume_db < linear_to_db(0.35) - 30.0, "the start: %.0f dB" % x._motors[0].volume_db)
+	x.fly(f, Sounds.START)
+	check(absf(x._motors[0].volume_db - linear_to_db(0.35)) < 0.1, "... and then: %.0f dB" % x._motors[0].volume_db)
 	await create_timer(0.3).timeout
 	x.made()
 	var since := Time.get_ticks_usec()
