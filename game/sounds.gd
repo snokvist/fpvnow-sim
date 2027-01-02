@@ -8,6 +8,7 @@ extends Node
 const RATE := 44100
 const TURNS := 100.0 # a second, of a propeller as it is in the wave
 const FULL := 400.0  # ... of one at full speed (as camera.gd)
+const START := 2.0   # s, until it is as loud as it is: the demo takes off in the first frame, and on a small board the next ones take most of a second
 
 var _motors: Array[AudioStreamPlayer] = []
 var _air := AudioStreamPlayer.new()
@@ -17,6 +18,7 @@ var _lap := AudioStreamPlayer.new()
 var _tap := AudioEffectCapture.new()
 var _r := RandomNumberGenerator.new()
 var _crashed := false
+var _up := 0.0 # 0 .. 1 over START
 
 func _ready() -> void:
 	_r.seed = 1
@@ -53,17 +55,19 @@ func volume(v: float) -> void: # 0 .. 1
 	AudioServer.set_bus_mute(0, v <= 0.0)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v * v, 0.0001)))
 
-# Every frame
-func fly(f: Flight) -> void:
+# Every frame, of dt seconds
+func fly(f: Flight, dt: float) -> void:
+	_up = minf(1.0, _up + dt / START)
+	var loud := _up * _up
 	var mean := 0.0
 	for i in 4:
 		var m := f.motors[i]
 		mean += m / 4.0
 		_motors[i].pitch_scale = maxf(0.05, m * FULL / TURNS)
-		_motors[i].volume_db = linear_to_db(maxf(0.0001, 0.35 * pow(m, 1.2)))
+		_motors[i].volume_db = linear_to_db(maxf(0.0001, loud * 0.35 * pow(m, 1.2)))
 	var v := f.vel.length()
 	_air.pitch_scale = clampf(0.6 + v / 40.0, 0.6, 1.8)
-	_air.volume_db = linear_to_db(clampf(0.25 * mean * mean + v * v / 5000.0, 0.0001, 0.5))
+	_air.volume_db = linear_to_db(maxf(0.0001, loud * minf(0.25 * mean * mean + v * v / 5000.0, 0.5)))
 	var broke := f.crashed and not _crashed
 	_crashed = f.crashed
 	if broke or f.knock > 0.7:

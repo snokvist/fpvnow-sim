@@ -155,7 +155,7 @@ func _process(delta: float) -> void:
 	cam.spin(flight.motors[1], flight.motors[0] * 1.013, dt)
 	if not _plain: # (there is no signal)
 		_radio(dt)
-	sound.fly(flight)
+	sound.fly(flight, dt)
 	link.sound(sound.made(), AudioServer.get_mix_rate())
 	_menu(dt)
 	_write()
