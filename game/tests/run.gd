@@ -236,7 +236,7 @@ func _weight() -> void:
 			most = maxf(most, -f.omega.z)
 			if at == 0 and -f.omega.z > 0.63 * deg_to_rad(670): at = k * 1000 / Flight.HZ
 		print("hover at %.0f %%: %.0f g, roll: 63 %% after %d ms, at most %.0f deg/s" % [100 * thr, 1000 * f.mass, at, rad_to_deg(most)])
-		check(at < 50 and most < deg_to_rad(720) and absf(-f.omega.z - deg_to_rad(670)) < 0.1, "roll, hovering at %.0f %%" % (100 * thr))
+		check(at < 40 and most < deg_to_rad(720) and absf(-f.omega.z - deg_to_rad(670)) < 0.1, "roll, hovering at %.0f %%" % (100 * thr))
 		var g := Flight.new()
 		g.like(f)
 		for k in 20:
@@ -286,8 +286,10 @@ func _wind() -> void:
 			f.blow(50.0, 0.01)
 			g.blow(50.0, 0.01)
 			check(f.wind == g.wind, "the camera's has the same wind")
+			f.blow(5.0, 0.0)
+			check(f.wind == g.wind, "all of it from 5 m up")
 			f.blow(0.0, 0.0)
-			check(f.wind.length() < 0.5 * g.wind.length(), "less of it near the ground")
+			check(absf(f.wind.length() - 0.4 * g.wind.length()) < 0.001, "less of it near the ground")
 			f.breeze = 0.0
 			f.blow(50.0, 0.01)
 			check(f.wind == Vector3.ZERO, "none")
@@ -379,9 +381,14 @@ func _tracks() -> void:
 		sum += int(p.x * 100) * 31 + int(p.y * 100) * 17 + int(p.z * 100)
 	print("K7F2: %d gates, sum %d" % [b.gates.size(), sum])
 	check(sum == KNOWN, "K7F2 is another one now")
+	sum = 0
+	for p in b.trees: # (rolled last but for the wind)
+		sum += int(p.x * 100) * 31 + int(p.y * 100) * 17 + int(p.z * 100)
+	check(sum == KNOWN_TREES, "K7F2 has other trees now: %d" % sum)
 	check(Track.clean("a b-1_é") == "AB1" and Track.random_code().length() == 4, "codes")
 
 const KNOWN := 1685786
+const KNOWN_TREES := 6834166
 
 # A small board's ground: what is flown over is what is drawn
 func _ground() -> void:
@@ -688,10 +695,19 @@ func _game() -> void:
 	f.crashed = true
 	m._fly(0.2)
 	check((f.pos - g.pos).dot(g.dir) > 0.5 and m.race.lap == 0, "a wreck begins no lap")
-	m.s.v.wind = 12.0
+	m.s.v.wind = 4.0
+	m.s.v.hover = 45.0
 	m.apply()
-	m._fly(0.02)
-	check(f.wind.length() > 2.0, "the menu's wind blows: %.1f m/s" % f.wind.length())
+	check(f.mass > 1.3, "the menu's hover sets the weight: %.2f kg" % f.mass)
+	m.s.v.hover = 30.0
+	m.apply()
+	m.again()
+	check(f.wind_way == m.track.wind_way, "the wind goes the track's way")
+	f.place(Vector3(g.pos.x, bar + Flight.RADIUS + 0.05, g.pos.z), g.dir)
+	for k in 500:
+		m._fly(0.02)
+	check(f.wind.length() > 1.5, "the menu's wind blows: %.1f m/s" % f.wind.length())
+	check(f.pos.y > bar and f.omega.length() < 0.5, "wind does not spin it on a gate: %.1f rad/s, %.2f m over its top" % [f.omega.length(), f.pos.y - bar])
 	m.queue_free()
 
 func _pilot() -> void:

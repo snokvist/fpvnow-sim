@@ -21,7 +21,7 @@ const PITCH_SPEED := 65.0      # m/s of air along the propellers' axis at which 
 const DRIVEN := 0.3            # ... but so much of the pull stays: that air also drives them, and it can still be turned
 const WAKE := 22.0             # m/s, the air they blow down at full speed. Sinking into it as fast as that, they shake
 const SHAKE := 2.5             # how much of the thrust that takes and gives
-const DRAG := Vector3(0.006, 0.014, 0.006) # N/(m/s)^2: flat, it falls at 22 m/s at most
+const DRAG := Vector3(0.006, 0.014, 0.006) # N/(m/s)^2: flat, it falls at 22 m/s at most if it weighs MASS
 const ROTOR_DRAG := 0.08       # N/(m/s), across the propellers at full speed; less as they are slower
 const RADIUS := 0.14
 const BOUNCE := 0.15           # of the speed into the ground, back up; a wreck stays down
@@ -238,5 +238,5 @@ func hit(point: Vector3, normal: Vector3) -> void:
 	vel += push
 	var lever := (point - pos).limit_length(RADIUS)
 	omega += ((att.inverse() * lever.cross(push * mass)) / (INERTIA * heavy) * 0.35).limit_length(25.0)
-	if crashed: # (lying on it: as on the ground)
+	if crashed or not _flying: # (lying on it: as on the ground. Else the wind, pushing it over its own rubbing, spins it for ever)
 		omega *= 0.95

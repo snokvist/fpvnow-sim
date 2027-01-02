@@ -41,7 +41,7 @@ other's way.) With a keyboard, in the game's window: M, the arrows, Enter, Escap
   the one after it. Off as it comes.
 - **Camera**: its angle, the lens in degrees, how much it bends, 4:3 or 16:9 (fpvNOW follows).
 - **Rates**: as Betaflight's *Actual* rates.
-- **Flight**: **Hover at**, the throttle at which it hangs in still air: take the figure from your own quad's OSD, and it weighs as much for its thrust as yours (30 % is 700 g).
+- **Flight**: **Hover at**, the throttle at which it hangs in still air: take the figure from your own quad's OSD, and it weighs as much for its thrust as yours (30 % is 700 g); a heavy one yaws more slowly.
   **Wind**, in metres a second, up to 12; 0 is none, as it comes. It is gusty, weaker near the ground, and blows the same way for everyone on the same track: the pink flags point there.
   **Prop wash**: how much it shakes in its own, as when you catch a fall; 0 is none. Best laps are kept by the track alone, whatever the wind and the weight.
 - **Video**: NTSC (as it comes) or PAL, and how far the signal reaches: more than 1 for a cleaner picture, less for a worse one.
