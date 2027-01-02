@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_ground()
 	_settings()
 	_menu()
+	await _sound()
 	await _game()
 	print("ok" if failed == 0 else "%d failed" % failed)
 	quit(1 if failed else 0)
@@ -504,6 +505,33 @@ func _menu() -> void:
 			check(r.size() < 4 or s.v.has(r[1]), "a setting: %s" % [r])
 
 # The whole of it, without fpvNOW: by _fly alone
+# What fpvNOW records: all of it, also with the loudspeakers off, and not so loud that it is cut
+func _sound() -> void:
+	var x := Sounds.new()
+	root.add_child(x)
+	x.volume(0.0)
+	var f := Flight.new()
+	f.place(Vector3.ZERO, Vector3.FORWARD)
+	f.vel = Vector3(0, 0, -45)
+	for i in 4:
+		f.motors[i] = 1.0
+	x.fly(f)
+	await create_timer(0.3).timeout
+	x.made()
+	var since := Time.get_ticks_usec()
+	var n := 0
+	var most := 0.0
+	for k in 10:
+		await create_timer(0.1).timeout
+		for v in x.made():
+			n += 1
+			most = maxf(most, absf(v.x + v.y) / 2.0)
+	var much := n / AudioServer.get_mix_rate() / ((Time.get_ticks_usec() - since) / 1e6)
+	print("sound: %.2f of it there, at most %.2f" % [much, most])
+	check(absf(much - 1.0) < 0.25, "the sound for fpvNOW: %.2f of it" % much)
+	check(most > 0.1 and most < 1.0, "the loudest of it: %.2f" % most)
+	x.free()
+
 func _game() -> void:
 	var m: Control = load("res://main.tscn").instantiate()
 	m.s.file = "user://test.cfg"

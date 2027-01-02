@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # What is heard: each motor by its own speed, the air, knocks, and the gates. All made here, once, at the start; the engine then only
-# plays it faster or slower, so that a frame takes no longer for it. From the speakers directly, not by the video's sound carrier.
+# plays it faster or slower, so that a frame takes no longer for it. From the speakers directly, not by the video's sound carrier; fpvNOW gets
+# it beside the video, for its recordings.
 class_name Sounds
 extends Node
 
@@ -13,6 +14,7 @@ var _air := AudioStreamPlayer.new()
 var _knock := AudioStreamPlayer.new()
 var _gate := AudioStreamPlayer.new()
 var _lap := AudioStreamPlayer.new()
+var _tap := AudioEffectCapture.new()
 var _r := RandomNumberGenerator.new()
 var _crashed := false
 
@@ -36,10 +38,16 @@ func _ready() -> void:
 		_motors[i].play(i * 0.017) # (not all at the same place in it)
 	_air.volume_db = -80.0
 	_air.play()
+	_tap.buffer_length = 0.5 # (a new track stops the frames for a while)
+	AudioServer.add_bus_effect(0, _tap)
 
 func _exit_tree() -> void:
 	for p: AudioStreamPlayer in get_children():
 		p.stop()
+
+# What the mixer made since the last call: as loud as it is made, whatever the loudspeakers are set to
+func made() -> PackedVector2Array:
+	return _tap.get_buffer(_tap.get_frames_available())
 
 func volume(v: float) -> void: # 0 .. 1
 	AudioServer.set_bus_mute(0, v <= 0.0)
